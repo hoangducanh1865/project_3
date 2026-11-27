@@ -1,0 +1,151 @@
+{
+ "generated": "27/11/2026 (bản tạm: DataSense seed 0-1; kiểm tra chéo đang chạy)",
+ "note": "DataSense, giấu lần lượt từng họ trong 19 họ, chia theo tệp PCAP; trung bình theo họ, ± là độ lệch chuẩn giữa các seed",
+ "indomain": {
+  "title": "Cùng mạng: DataSense, họ tấn công chưa thấy khi huấn luyện",
+  "rows": [
+   {
+    "model": "xgboost",
+    "name": "XGBoost",
+    "auroc": 0.8777808278993527,
+    "tpr": 0.5101551031793229,
+    "fpr": 0.06713326329815292,
+    "sd_auroc": 0.005222557909797897,
+    "sd_tpr": 0.060526115961844214,
+    "n": 38,
+    "seeds": [
+     0,
+     1
+    ],
+    "fams": 19
+   },
+   {
+    "model": "iforest",
+    "name": "Isolation Forest",
+    "auroc": 0.7271901847563118,
+    "tpr": 0.2704010038861257,
+    "fpr": 0.048548059478661316,
+    "sd_auroc": 0.022897302764155407,
+    "sd_tpr": 0.0184976669683622,
+    "n": 38,
+    "seeds": [
+     0,
+     1
+    ],
+    "fams": 19
+   },
+   {
+    "model": "raw_knn",
+    "name": "KNN trên đặc trưng",
+    "auroc": 0.7618009229347618,
+    "tpr": 0.32362734977204266,
+    "fpr": 0.05124471349915402,
+    "sd_auroc": 0.011679375048059243,
+    "sd_tpr": 0.08624188072380155,
+    "n": 38,
+    "seeds": [
+     0,
+     1
+    ],
+    "fams": 19
+   },
+   {
+    "model": "closr",
+    "name": "CLOSR [16] (gốc)",
+    "auroc": 0.8695984066656448,
+    "tpr": 0.6030350629466874,
+    "fpr": 0.06719827716293841,
+    "sd_auroc": 0.005910301183028936,
+    "sd_tpr": 0.017991461509276333,
+    "n": 38,
+    "seeds": [
+     0,
+     1
+    ],
+    "fams": 19
+   },
+   {
+    "model": "hc_closr",
+    "name": "HC-CLOSR",
+    "auroc": 0.9010846706275479,
+    "tpr": 0.6464949778359701,
+    "fpr": 0.04596386081309535,
+    "sd_auroc": 0.012919780132925515,
+    "sd_tpr": 0.02632854195251137,
+    "n": 38,
+    "seeds": [
+     0,
+     1
+    ],
+    "fams": 19
+   }
+  ],
+  "wins": [
+   {
+    "vs": "XGBoost",
+    "metric": "AUROC",
+    "win": 11,
+    "loss": 8,
+    "p": 0.25792694091796875
+   },
+   {
+    "vs": "XGBoost",
+    "metric": "TPR",
+    "win": 13,
+    "loss": 5,
+    "p": 0.0736846923828125
+   },
+   {
+    "vs": "CLOSR [16] (gốc)",
+    "metric": "AUROC",
+    "win": 11,
+    "loss": 8,
+    "p": 0.24125289916992188
+   },
+   {
+    "vs": "CLOSR [16] (gốc)",
+    "metric": "TPR",
+    "win": 15,
+    "loss": 3,
+    "p": 0.030364990234375
+   }
+  ]
+ },
+ "cross": [],
+ "ablation": [
+  {
+   "step": "Mô hình gốc",
+   "model": "CLOSR [16] (gốc)",
+   "ds": [
+    0.8695984066656448,
+    0.6030350629466874
+   ],
+   "cross": null,
+   "cross_cal": null
+  },
+  {
+   "step": "+ KNN tới benign, điểm F",
+   "model": "CLOSR + KNN, điểm F",
+   "ds": null,
+   "cross": null,
+   "cross_cal": null
+  },
+  {
+   "step": "+ đầu chiến thuật (HC-CLOSR)",
+   "model": "HC-CLOSR",
+   "ds": [
+    0.9010846706275479,
+    0.6464949778359701
+   ],
+   "cross": null,
+   "cross_cal": null
+  },
+  {
+   "step": "+ log1p đặc trưng",
+   "model": "HC-CLOSR + log1p",
+   "ds": null,
+   "cross": null,
+   "cross_cal": null
+  }
+ ]
+}
