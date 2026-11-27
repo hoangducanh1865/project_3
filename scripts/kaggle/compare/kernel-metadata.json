@@ -1,0 +1,15 @@
+{
+  "id": "hoangducanh18650/project3-compare",
+  "title": "project3-compare",
+  "code_file": "run_compare.py",
+  "language": "python",
+  "kernel_type": "script",
+  "is_private": true,
+  "enable_gpu": true,
+  "enable_internet": true,
+  "machine_shape": "NvidiaTeslaT4",
+  "dataset_sources": ["hoangducanh18650/project3-datasense-flows", "hoangducanh18650/project3-web-art"],
+  "competition_sources": [],
+  "kernel_sources": [],
+  "model_sources": []
+}
