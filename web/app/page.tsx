@@ -85,9 +85,9 @@ export default function App() {
       if (d) next[id] = { decision: d, by: role, at: Date.now() / 1000 }; else delete next[id];
       setDecisions(next);
     },
-    launch: (s: AttackScenario, dstIp) => {
+    launch: (s: AttackScenario, dstIp, srcIp) => {
       const t = Date.now() / 1000;
-      const inc: Incident = { ...s.incident, id: `sim-${Date.now()}`, src: s.src_ip, dst: dstIp, opened: t, last: t,
+      const inc: Incident = { ...s.incident, id: `sim-${Date.now()}`, src: srcIp, dst: dstIp, opened: t, last: t,
         status: "open", campaign: null, sim: true };
       setInjected([inc, ...injected].slice(0, 12));
       setSelected(inc.id); setPage(home); location.hash = home;

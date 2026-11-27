@@ -6,7 +6,7 @@ export type Ctx = {
   incidents: Incident[]; labels: Labels | null; policy: Policy | null; sources: Sources | null; card: Card | null;
   attacks: Attacks | null; compare: Compare | null; runbook: Runbook | null;
   role: Role; decisions: Record<string, Decision>; decide: (id: string, d: Decision["decision"] | null) => void;
-  launch: (s: AttackScenario, dstIp: string) => void; clearSim: () => void; simCount: number;
+  launch: (s: AttackScenario, dstIp: string, srcIp: string) => void; clearSim: () => void; simCount: number;
   stateOf: (i: Incident) => { text: string; pending: boolean; by?: string; owner: "l1" | "l2" | "none" };
   prio: (i: Incident) => Prio | null;
   roleOf: (ip: string) => string | undefined; nameOf: (ip: string) => string; famName: (f: string) => string;

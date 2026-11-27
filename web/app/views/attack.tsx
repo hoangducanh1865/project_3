@@ -17,14 +17,19 @@ export default function AttackConsole({ ctx }: { ctx: Ctx }) {
   const a = ctx.attacks;
   const devices = ctx.sources?.devices ?? ctx.card?.devices ?? [];
   const targets = useMemo(() => devices.filter((d) => d.role !== "attacker"), [devices]);
+  const attackers = useMemo(() => devices.filter((d) => d.role === "attacker"), [devices]);
   const [famIdx, setFamIdx] = useState(0);
   const [dstIp, setDstIp] = useState("");
+  const [srcIp, setSrcIp] = useState("");
   if (!a || !ctx.policy) return <p className="empty">Đang tải...</p>;
 
   const scenarios = a.scenarios;
   const sc = scenarios[Math.min(famIdx, scenarios.length - 1)];
   const defDst = devices.some((d) => d.ip === sc.dst_ip) ? sc.dst_ip : targets[0]?.ip ?? sc.dst_ip;
   const target = dstIp || defDst;
+  // máy tấn công trong dữ liệu; họ không lộ IP máy tấn công (ARP giả mạo, giả IP nguồn) thì mặc định máy đầu tiên
+  const dataSrcIsAttacker = attackers.some((d) => d.ip === sc.src_ip);
+  const source = srcIp || (dataSrcIsAttacker ? sc.src_ip : attackers[0]?.ip ?? sc.src_ip);
   const plan = planFor(ctx.policy, sc.incident.level, ctx.roleOf(target));
   const thr = ctx.card?.model.threshold.value;
   const sims = ctx.incidents.filter((i) => i.sim);
@@ -33,7 +38,7 @@ export default function AttackConsole({ ctx }: { ctx: Ctx }) {
     <>
       <div className="page-head">
         <div><h1>Diễn tập tấn công</h1>
-          <p>Chọn một loại tấn công và máy mục tiêu rồi phát động để xem HC-CLOSR phát hiện và đề xuất ứng phó ngay trên luồng.</p></div>
+          <p>Chọn loại tấn công, máy tấn công và máy mục tiêu rồi phát động để xem HC-CLOSR phát hiện và đề xuất ứng phó ngay trên luồng.</p></div>
         {sims.length > 0 && <button onClick={ctx.clearSim}><Trash2 size={14} aria-hidden="true" /> Xoá {sims.length} sự cố diễn tập</button>}
       </div>
 
@@ -46,7 +51,7 @@ export default function AttackConsole({ ctx }: { ctx: Ctx }) {
           <div className="scroll tall">
             <div className="atk-grid">
               {scenarios.map((s, i) => (
-                <button key={s.family} className={`atk-opt ${i === famIdx ? "on" : ""}`} onClick={() => { setFamIdx(i); setDstIp(""); }}>
+                <button key={s.family} className={`atk-opt ${i === famIdx ? "on" : ""}`} onClick={() => { setFamIdx(i); setDstIp(""); setSrcIp(""); }}>
                   <span className="atk-name">{ctx.famName(s.family)}</span>
                   <span className="atk-meta">
                     <LevelBadge level={s.incident.level} />
@@ -61,14 +66,19 @@ export default function AttackConsole({ ctx }: { ctx: Ctx }) {
         <div className="detail">
           <Panel title={ctx.famName(sc.family)} sub={sc.known ? "Họ có trong tập huấn luyện" : `Họ bị giấu khi huấn luyện (OOD): ${a.heldout}`}>
             <div className="tgt">
+              <span>Máy tấn công</span>
+              <select value={source} onChange={(e) => setSrcIp(e.target.value)} aria-label="Máy tấn công">
+                {attackers.map((d) => <option key={d.ip} value={d.ip}>{d.device_name} · {d.ip}{d.ip === sc.src_ip ? " (trong dữ liệu)" : ""}</option>)}
+              </select>
               <span>Máy mục tiêu</span>
               <select value={target} onChange={(e) => setDstIp(e.target.value)} aria-label="Máy mục tiêu">
                 {targets.map((d) => <option key={d.ip} value={d.ip}>{d.device_name} · {d.ip} ({d.role})</option>)}
               </select>
-              <small>Nguồn: {ctx.roleOf(sc.src_ip) === "attacker" ? `máy tấn công ${sc.src_ip}`
-                : `${sc.src_ip} (IP giả mạo, họ này ẩn máy tấn công ở tầng IP)`} · tệp PCAP gốc {sc.file}</small>
+              <small>{dataSrcIsAttacker ? `Trong PCAP gốc, tấn công đi từ ${sc.src_ip}.`
+                : `Trong PCAP gốc, họ này không lộ IP máy tấn công (${sc.src_ip} là ${ctx.nameOf(sc.src_ip)}: ARP giả mạo đứng giữa ở tầng MAC hoặc IP nguồn bị giả), nên sơ đồ vẽ từ máy bạn chọn.`}
+                {" "}Mô hình không dùng IP, nên đổi máy tấn công hay mục tiêu không làm đổi điểm và mức ứng phó. Tệp PCAP gốc: {sc.file}.</small>
             </div>
-            <button className="primary big" onClick={() => ctx.launch(sc, target)}>
+            <button className="primary big" onClick={() => ctx.launch(sc, target, source)}>
               <Crosshair size={16} aria-hidden="true" /> Phát động tấn công
             </button>
           </Panel>
