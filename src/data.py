@@ -191,22 +191,57 @@ def align_target(Zt, Zs, mode):
     return lambda Z: np.stack([np.interp(Z[:, j], Qt[:, j], Qs[:, j]) for j in range(Z.shape[1])], 1)
 
 
-def cross_split(sp, Xt, yt, dt, eval_cap, per_class, seed, align=None):
+def slog(X):
+    """log1p có dấu: nén đuôi dài của các đặc trưng đếm byte, gói, thời lượng trước khi chuẩn hoá z."""
+    return (np.sign(X) * np.log1p(np.abs(X))).astype(np.float32)
+
+
+def _warmup(ben, groups, frac, rng, cap=20000):
+    """Flow bình thường dùng hiệu chỉnh mạng đích: chọn ngẫu nhiên các phiên chỉ có lưu lượng bình thường, đủ frac số flow
+    bình thường thì dừng. Mô phỏng một khoảng thời gian đầu không có tấn công khi triển khai vào mạng mới (như Kitsune).
+    -> mặt nạ flow khởi động, đã giới hạn cap flow."""
+    df = pd.DataFrame({"g": groups, "b": ben})
+    pure = df.groupby("g").b.all()
+    pure = rng.permutation(pure.index[pure].to_numpy())
+    size = df[df.b].groupby("g").size()
+    take, n = [], 0
+    for g in pure:
+        if n >= frac * ben.sum():
+            break
+        take.append(g)
+        n += size.get(g, 0)
+    warm = np.isin(groups, take) & ben
+    idx = rng.permutation(np.flatnonzero(warm))[:cap]
+    out = np.zeros(len(ben), bool)
+    out[idx] = True
+    return warm, out
+
+
+def cross_split(sp, Xt, yt, dt, eval_cap, per_class, seed, align=None, calib=0.0, groups=None):
     """Chéo tập dữ liệu: `sp` là phép tách trên mạng nguồn. Thay phần kiểm thử bằng dữ liệu mạng đích, chuẩn hoá theo mạng nguồn.
 
     Known-test là lưu lượng bình thường của mạng đích. OOD là mọi tấn công của mạng đích, tối đa per_class mẫu mỗi lớp.
     align (z, quantile): hiệu chỉnh thêm theo 200.000 flow không nhãn lấy ngẫu nhiên ở mạng đích.
+    calib > 0: tách riêng các phiên bình thường của mạng đích (tỉ lệ calib) làm dữ liệu khởi động X_warm_a, X_warm_b,
+    không trùng phiên với phần kiểm thử. Số liệu không hiệu chỉnh và có hiệu chỉnh đo trên cùng phần kiểm thử.
     """
     rng = np.random.default_rng(seed)
     ben = np.array([_norm(n) == _norm(dt.benign) for n in yt])
-    idx_b = rng.permutation(np.flatnonzero(ben))[:eval_cap]
+    warm_all, warm = (np.zeros(len(yt), bool),) * 2
+    if calib > 0:
+        warm_all, warm = _warmup(ben, groups, calib, rng)
+    idx_b = rng.permutation(np.flatnonzero(ben & ~warm_all))[:eval_cap]
     idx_a = np.concatenate([rng.permutation(np.flatnonzero(yt == c))[:per_class] for c in np.unique(yt[~ben])])
     z = lambda idx: ((Xt[idx] - sp["mu"]) / sp["sd"]).astype(np.float32)
     if align:
         fix = align_target(z(rng.permutation(len(Xt))[:200000]), sp["X_tr"], align)
         base, z = z, lambda idx: fix(base(idx)).astype(np.float32)
-    return {**sp, "X_te": z(idx_b), "y_te": np.zeros(len(idx_b), dtype=np.int64), "X_ood": z(idx_a),
-            "ood_classes": np.unique(yt[idx_a]).tolist(), "ood_names": yt[idx_a]}
+    out = {**sp, "X_te": z(idx_b), "y_te": np.zeros(len(idx_b), dtype=np.int64), "X_ood": z(idx_a),
+           "ood_classes": np.unique(yt[idx_a]).tolist(), "ood_names": yt[idx_a]}
+    if calib > 0:
+        w = rng.permutation(np.flatnonzero(warm))
+        out["X_warm_a"], out["X_warm_b"] = z(w[: len(w) // 2]), z(w[len(w) // 2:])
+    return out
 
 
 def drop_named(sp, parts, cols):
@@ -214,6 +249,7 @@ def drop_named(sp, parts, cols):
     hit = [any(p in c for p in parts) for c in cols]
     keep = np.flatnonzero(~np.array(hit))
     out = {**sp, "mu": sp["mu"][keep], "sd": sp["sd"][keep]}
-    for key in ("X_tr", "X_va", "X_te", "X_ood"):
-        out[key] = sp[key][:, keep]
+    for key in ("X_tr", "X_va", "X_te", "X_ood", "X_warm_a", "X_warm_b"):
+        if key in sp:
+            out[key] = sp[key][:, keep]
     return out, [cols[i] for i in keep], [c for c, h in zip(cols, hit) if h]

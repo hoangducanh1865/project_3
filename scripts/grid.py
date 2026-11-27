@@ -2,6 +2,7 @@
 
 Dùng: python scripts/grid.py [model ...] > runs.txt && python scripts/run_queue.py runs.txt 12 $OUT_ROOT
 DataSense: GRID=datasense SEEDS=0,1 python scripts/grid.py > runs.txt
+Tuần 9: GRID=w9 PART=ds|cross|edge python scripts/grid.py > runs.txt
 """
 import os
 import sys
@@ -20,6 +21,12 @@ CROSS = [("lycos", "lycos18"), ("lycos18", "lycos"), ("nf_ton", "nf_cic"), ("nf_
 MODELS = ["xgboost", "iforest", "raw_knn", "closr", "closr_knn", "hc_closr"]
 if os.environ.get("GRID") == "datasense":
     MODELS = ["xgboost", "iforest", "raw_knn", "closr", "hc_closr"]
+# Tuần 9: ablation và kiểm tra chéo (GRID=w9 PART=ds|cross|edge).
+W9_MODELS = ["xgboost", "iforest", "raw_knn", "closr", "closr_knn", "hc_closr", "hc_closr_log"]
+OLD5 = ["xgboost", "iforest", "raw_knn", "closr", "hc_closr"]     # đã có seed 0, 1 từ tuần 8 (res3)
+EDGE = ["http_flood", "icmp_flood", "syn_flood", "udp_flood", "port_scan", "os_scan", "vuln_scan", "web_attack",
+        "password", "mitm", "backdoor", "ransomware"]
+PAIRS = [("datasense", "edge"), ("edge", "datasense")]
 EXTRA = {"tabpfn": " eval_cap=5000"}    # TabPFN suy luận chậm nên đo trên ít mẫu hơn
 
 
@@ -27,7 +34,32 @@ def seeds(dataset, family=None):
     return (3, 4, 5) if dataset == "nf_cic" or family in ("mitm", "ransomware") else (2, 3, 4)
 
 
+def w9(part, seeds=(0, 1, 2)):
+    fams = os.environ.get("FAMS")
+    for s in seeds:
+        if part == "ds":
+            for m in W9_MODELS:
+                if m in OLD5 and s < 2:
+                    continue
+                for f in (fams.split(",") if fams else DATASENSE):
+                    yield f"dataset=datasense protocol.heldout={f} model={m} seed={s}"
+        if part == "cross":
+            for src, tgt in PAIRS:
+                base = f"dataset={src} protocol=cross protocol.target={tgt} protocol.calib=0.1"
+                for m in W9_MODELS:
+                    yield f"{base} model={m} seed={s}"
+                for m in ("xgboost", "hc_closr"):
+                    yield f"{base} protocol.calib_train=true model={m} seed={s}"
+        if part == "edge":
+            for m in W9_MODELS:
+                for f in (fams.split(",") if fams else EDGE):
+                    yield f"dataset=edge protocol.heldout={f} model={m} seed={s}"
+
+
 def lines(models):
+    if os.environ.get("GRID") == "w9":
+        yield from w9(os.environ.get("PART", "ds"))
+        return
     if os.environ.get("GRID") == "datasense":
         fams = os.environ.get("FAMS", ",".join(DATASENSE)).split(",")
         for s in map(int, os.environ.get("SEEDS", "0,1").split(",")):

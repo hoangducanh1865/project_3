@@ -97,6 +97,17 @@ class HCDetector:
         cos, knn = self._benign_distance(Xn)
         return _surprise(cos, self.ref[0]) + _surprise(knn, self.ref[1])
 
+    def calibrate(self, A, B, quantile=0.95):
+        """Thích nghi với mạng mới, không huấn luyện lại: thêm embedding của flow bình thường A (mạng mới) vào chỉ mục KNN
+        của lớp benign ở cả hai mức; tính lại phân phối tham chiếu của điểm F và ngưỡng phân tầng theo flow bình thường B.
+        A và B là hai nửa rời nhau, để flow tham chiếu không tự khớp với chính nó trong chỉ mục."""
+        e = self.embed(A)
+        for heads, _, index in self.levels:
+            index[0] = torch.cat([index[0], e[:, heads.start]])
+        self.ref = [np.sort(a) for a in self._benign_distance(B)]
+        r = self.raw(B)
+        self.thr = {lv: float(np.quantile(self.unified(r, lv), quantile)) for lv in r}
+
     def tiers(self, Xn):
         r = self.raw(Xn)
         f, t = self.unified(r, "fam"), self.unified(r, "tac")
@@ -107,6 +118,8 @@ class HCDetector:
     def analyze(self, X):
         """X: đặc trưng gốc theo đúng thứ tự info["columns"] -> kết quả và biện pháp đề xuất của từng flow."""
         i = self.info
+        if i.get("log1p"):
+            X = np.sign(X) * np.log1p(np.abs(X))
         Xz = ((X - i["mu"]) / i["sd"]).astype(np.float32)
         r, f, tier, tac_pred = self.tiers(Xz)
         fam_pred = r["fam"][2]

@@ -118,10 +118,16 @@ def build_raw_knn(cfg, sp, dev):
     Xb = sp["X_tr"][sp["y_tr"] == 0]
     index = tensor(Xb[rng.permutation(len(Xb))[: m.index_per_class]], dev)
 
+    mem = [index]
+
     @torch.no_grad()
     def scorer(Xn):
-        d = [torch.cdist(tensor(Xn[s], dev), index).topk(m.k, largest=False).values[:, -1] for s in chunks(len(Xn), 4096)]
+        d = [torch.cdist(tensor(Xn[s], dev), mem[0]).topk(m.k, largest=False).values[:, -1] for s in chunks(len(Xn), 4096)]
         return torch.cat(d).cpu().numpy(), None
+
+    def calibrate(A, B):
+        mem[0] = torch.cat([mem[0], tensor(A, dev)])
+    scorer.calibrate = calibrate
     return _as_attack(scorer)
 
 
@@ -199,6 +205,7 @@ def build_closr_knn(cfg, sp, dev):
         r = det.raw(Xn)
         return det.unified(r, "fam"), r["fam"][2]
     scorer.attack = det.attack
+    scorer.calibrate = det.calibrate
     scorer.tactic = lambda Xn: _nearest_tactic(det.similarity(Xn), sp["classes"], cfg.dataset.tactics)
     return scorer
 
@@ -230,7 +237,7 @@ def build_hc_closr(cfg, sp, dev):
     det.info = {
         "arch": {"d_in": d_in, "n_heads": K + T, "d_out": m.d_out, "neurons": list(m.neurons), "dropout": m.dropout},
         "classes": [str(c) for c in sp["classes"]], "fam_tac": fam_tac, "tac_names": tac_names,
-        "impact": OmegaConf.to_container(m.impact), "mu": sp["mu"], "sd": sp["sd"],
+        "impact": OmegaConf.to_container(m.impact), "mu": sp["mu"], "sd": sp["sd"], "log1p": bool(m.get("log1p")),
     }
 
     def scorer(Xn):
@@ -245,6 +252,9 @@ def build_hc_closr(cfg, sp, dev):
         exp_tier = np.where(np.isin(true_tac, tac_names[1:]), 2, 3)
         res = {f"ood_tier{k}": float((tier_ood == k).mean()) for k in (1, 2, 3)}
         res["ood_tier_acc"] = float((tier_ood == exp_tier).mean())
+        names = np.asarray(sp_["ood_names"]).astype(str)
+        res["ood_tier_by_class"] = {c: [float((tier_ood[names == c] == k).mean()) for k in (1, 2, 3)]
+                                    for c in np.unique(names)}
         near = _nearest_tactic(det.similarity(sp_["X_ood"]), sp["classes"], cfg.dataset.tactics)
         res["tactic_acc_family"] = tactic_accuracy(near, true_tac, tac_names[1:])
         L = likelihood(f_ood, det.s_va["fam"])
@@ -257,6 +267,7 @@ def build_hc_closr(cfg, sp, dev):
     scorer.extra = extra
     scorer.detector = det
     scorer.attack = det.attack
+    scorer.calibrate = det.calibrate
     scorer.tactic = lambda Xn: np.array(tac_names)[1 + det.similarity(Xn, 1)[:, 1:].argmax(1)]
     return scorer
 

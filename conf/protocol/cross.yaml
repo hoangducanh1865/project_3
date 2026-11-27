@@ -4,3 +4,5 @@ name: cross
 heldout: null
 target: ???
 per_class: 5000   # số mẫu tấn công tối đa mỗi lớp ở mạng đích
+calib: 0.0         # tỉ lệ flow bình thường của mạng đích dùng làm dữ liệu khởi động (0: không hiệu chỉnh)
+calib_train: false # true: huấn luyện lại có thêm nửa A của dữ liệu khởi động (đối chứng)
