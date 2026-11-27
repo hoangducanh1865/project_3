@@ -41,6 +41,11 @@ print("NGPU", env["NGPU"], "dữ liệu", ds, edge, flush=True)
 sh("python -c \"from omegaconf import OmegaConf; from src.data import load_csv; import os; "
    "[load_csv(OmegaConf.load(f'conf/dataset/{d}.yaml')) for d in ['datasense', 'edge'] "
    "if os.environ.get(d.upper() + '_PARQUET')]\"", env=env)
+if PART == "cross":    # bằng chứng về phân phối dữ liệu (góp ý 2), chạy nhanh trên CPU
+    os.makedirs(f"{W}/out", exist_ok=True)
+    for s_, t_ in (("datasense", "edge"), ("edge", "datasense")):
+        subprocess.run(f"python scripts/data_shift.py --src {s_} --tgt {t_} --out {W}/out/data_shift_{s_}_{t_}.json",
+                       shell=True, env=env)
 sh("python scripts/grid.py > runs.txt && wc -l runs.txt", env=env)
 n = int(env["NGPU"])
 sh(f"python scripts/run_queue.py runs.txt {2 * n} {W}/out", env=env)   # hai lần chạy mỗi GPU

@@ -13,6 +13,7 @@ Chạy trên Kaggle (gắn dataset mohamedamineferrag/edgeiiotset-cyber-security
 """
 import argparse
 import glob
+import ipaddress
 import json
 import os
 from collections import Counter
@@ -59,12 +60,27 @@ def attack_profile(csv):
             "src": Counter(a["ip.src_host"].dropna()), "dst": Counter(a["ip.dst_host"].dropna())}
 
 
+def _ip(s):
+    """IPv4 hợp lệ, không phải địa chỉ rỗng hay broadcast; CSV gốc có giá trị rác như "0", "0.0"."""
+    try:
+        a = ipaddress.ip_address(str(s))
+    except ValueError:
+        return None
+    return a if a.version == 4 and not a.is_unspecified and str(a) != "255.255.255.255" else None
+
+
 def label_attack_file(df, prof, devices, fam):
-    """-> (nhãn, quy tắc, thông tin máy tấn công)."""
-    ips = (prof["src"] + prof["dst"])
-    attackers = {ip for ip in ips if ip not in devices and ip not in ("0.0.0.0", "255.255.255.255")}
-    spoof = len(attackers) >= SPOOF_MIN_IPS
-    target = {ip for ip, _ in prof["dst"].most_common(1)}
+    """-> (nhãn, quy tắc, thông tin máy tấn công).
+
+    CSV gốc gán Attack_label = 1 cho gần như cả tệp, nên IP Internet của lưu lượng nền (ví dụ máy chủ Google) cũng có
+    trong gói "tấn công". Máy tấn công vì vậy phải là IP nội bộ, không thuộc thiết bị của mạng. Nhiều IP lạ (mọi dải)
+    là dấu hiệu giả IP nguồn ngẫu nhiên.
+    """
+    ips = Counter({k: v for k, v in (prof["src"] + prof["dst"]).items() if _ip(k)})
+    strange = {ip for ip in ips if ip not in devices}
+    spoof = len(strange) >= SPOOF_MIN_IPS
+    attackers = {ip for ip in strange if _ip(ip).is_private}
+    target = {ip for ip, _ in Counter({k: v for k, v in prof["dst"].items() if _ip(k)}).most_common(1)}
     if spoof:     # nguồn ngẫu nhiên: giữ máy tấn công là IP lạ nhiều gói nhất để ghi lại, nhãn theo IP lạ tới mục tiêu
         hit = (~df.src_ip.isin(devices) & df.dst_ip.isin(target)).to_numpy()
         rule = "spoofed_source_to_target"
@@ -77,7 +93,7 @@ def label_attack_file(df, prof, devices, fam):
     label = np.where(hit, fam, "benign").astype(object)
     rules = np.where(hit, rule, "background").astype(object)
     top = sorted(attackers, key=lambda ip: -ips[ip])[:5]
-    return label, rules, {"attackers": top, "n_attackers": len(attackers), "spoofed": spoof, "target": sorted(target)}
+    return label, rules, {"attackers": top, "n_strange": len(strange), "spoofed": spoof, "target": sorted(target)}
 
 
 def sample(df, label, cap_by_label, seed):
