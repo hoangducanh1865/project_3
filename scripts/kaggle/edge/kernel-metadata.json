@@ -1,0 +1,14 @@
+{
+  "id": "hoangducanh18650/project3-edge-flows",
+  "title": "project3-edge-flows",
+  "code_file": "run_edge.py",
+  "language": "python",
+  "kernel_type": "script",
+  "is_private": true,
+  "enable_gpu": false,
+  "enable_internet": true,
+  "dataset_sources": ["mohamedamineferrag/edgeiiotset-cyber-security-dataset-of-iot-iiot"],
+  "competition_sources": [],
+  "kernel_sources": [],
+  "model_sources": []
+}

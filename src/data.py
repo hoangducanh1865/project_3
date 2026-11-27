@@ -60,15 +60,15 @@ def _groups(df, ds):
     """Phiên thu của từng flow (tên tệp PCAP) để tách train/test theo phiên, tránh rò rỉ giữa các flow cùng phiên.
 
     Tệp chỉ chứa lưu lượng bình thường (tiền tố ds.group_split_prefix) là một phiên rất dài: cắt thành các cửa sổ
-    ds.group_window_ms, mỗi cửa sổ là một phiên.
+    ds.group_window_ms, mỗi cửa sổ là một phiên. ds.group_window_all: cắt mọi tệp (bộ chỉ có một PCAP mỗi kiểu tấn công).
     """
     col = ds.get("group_col")
     if not col:
         return None
     g = df[col].astype(str).to_numpy()
     prefix, win = ds.get("group_split_prefix"), ds.get("group_window_ms")
-    if prefix and win:
-        long_ = np.char.startswith(g.astype(str), prefix)
+    if win and (prefix or ds.get("group_window_all")):
+        long_ = np.ones(len(g), bool) if ds.get("group_window_all") else np.char.startswith(g.astype(str), prefix)
         w = (df[ds.group_time_col].to_numpy() // win).astype(np.int64).astype(str)
         g = np.where(long_, np.char.add(np.char.add(g.astype(str), "#"), w), g)
     return g.astype(str)
