@@ -2,7 +2,7 @@
 
 import type { ReactNode } from "react";
 import { useState } from "react";
-import type { Device, Point } from "./lib";
+import type { Device, Edge, Point } from "./lib";
 import { hm } from "./lib";
 
 export function LevelBadge({ level }: { level: string }) {
@@ -95,7 +95,6 @@ export function AlertChart({ points }: { points: Point[] }) {
 }
 
 // ---------- sơ đồ mạng ----------
-export type Link = { id: string; src: string; dst: string; on: boolean };
 const GROUPS: [string, string, (d: Device) => boolean][] = [
   ["attacker", "Máy tấn công (testbed)", (d) => d.role === "attacker"],
   ["core", "Máy chủ MQTT, edge", (d) => d.role === "mqtt-broker" || d.role === "edge"],
@@ -104,8 +103,11 @@ const GROUPS: [string, string, (d: Device) => boolean][] = [
   ["plug", "Ổ cắm thông minh", (d) => d.role === "smart-plug"],
 ];
 
-export function Topology({ devices, links, onPick, focus }: {
-  devices: Device[]; links: Link[]; onPick?: (id: string) => void; focus?: string | null;
+/** Chỉ vẽ một cạnh cho mỗi cặp nguồn, đích (buildEdges đã gộp). Mặc định mờ; cạnh chạm thiết bị đang chọn (focus) hoặc
+ * thuộc sự cố đang mở (selected) thì sáng và tô theo mức. Bấm cạnh gọi onPickEdge, bấm thiết bị gọi onPickNode. */
+export function Topology({ devices, edges, onPickEdge, onPickNode, focus, selected }: {
+  devices: Device[]; edges: Edge[]; onPickEdge?: (e: Edge) => void; onPickNode?: (ip: string) => void;
+  focus?: string | null; selected?: string | null;
 }) {
   const W = 1000, H = 360;
   const pos: Record<string, { x: number; y: number }> = {};
@@ -120,10 +122,15 @@ export function Topology({ devices, links, onPick, focus }: {
   pos.outside = { x: W - 70, y: 92 };
   const name = Object.fromEntries(devices.map((d) => [d.ip, d.device_name]));
   const at = (ip: string) => pos[ip] ?? pos.outside;
-  const hot = new Set(links.flatMap((l) => [l.src, l.dst]));
+  const active = (e: Edge) => (!!focus && (e.src === focus || e.dst === focus)) || (!!selected && e.ids.includes(selected));
+  const anyActive = (!!focus || !!selected) && edges.some(active);
+  const hot = new Set(edges.filter((e) => active(e) || !anyActive).flatMap((e) => [e.src, e.dst]));
   const sw = devices.find((d) => d.role === "switch"), ap = devices.find((d) => d.role === "ap");
+  // cung cong lệch khỏi đường thẳng một lượng theo mã cặp, để nhiều cạnh song song toả ra thay vì chồng lên nhau
+  const bow = (e: Edge) => (([...e.key].reduce((h, c) => (h * 31 + c.charCodeAt(0)) | 0, 7) % 9) - 4) * 10;
+  const drawn = anyActive ? [...edges.filter((e) => !active(e)), ...edges.filter(active)] : edges;
   return (
-    <svg className="topo" viewBox={`0 0 ${W} ${H + 30}`} role="img" aria-label="Sơ đồ mạng và đường đi của sự cố">
+    <svg className={`topo ${anyActive ? "dim" : ""}`} viewBox={`0 0 ${W} ${H + 30}`} role="img" aria-label="Sơ đồ mạng và đường đi của sự cố">
       <line x1={W / 2} y1={28} x2={W / 2} y2={92} className="wire" />
       {sw && <line x1={W / 2} y1={92} x2={pos[sw.ip].x} y2={pos[sw.ip].y} className="wire" />}
       {ap && <line x1={W / 2} y1={92} x2={pos[ap.ip].x} y2={pos[ap.ip].y} className="wire" />}
@@ -134,29 +141,38 @@ export function Topology({ devices, links, onPick, focus }: {
           <text x={b.x + 12} y={b.y + 19} className="gtitle">{b.title} · {b.n}</text>
         </g>
       ))}
-      {[...links.filter((l) => !l.on), ...links.filter((l) => l.on)].map((l) => {
-        const a = at(l.src), b = at(l.dst), mx = (a.x + b.x) / 2, my = Math.min(a.y, b.y) - 50;
+      {drawn.map((e) => {
+        const a = at(e.src), b = at(e.dst), on = active(e);
+        const mx = (a.x + b.x) / 2 + bow(e) * 0.3, my = Math.min(a.y, b.y) - 36 - Math.abs(bow(e)) * 0.4;
+        const d = `M${a.x},${a.y} Q${mx},${my} ${b.x},${b.y}`;
+        const lbl = `${e.src} (${name[e.src] ?? "ngoài danh mục"}) → ${e.dst} (${name[e.dst] ?? "ngoài danh mục"}) · ${e.count} sự cố, mức cao nhất ${e.level}`;
         return (
-          <path key={l.id} d={`M${a.x},${a.y} Q${mx},${my} ${b.x},${b.y}`} className={l.on ? "flowline on" : "flowline"}
-            onClick={() => onPick?.(l.id)}>
-            <title>{`${l.src} (${name[l.src] ?? "ngoài danh mục"}) → ${l.dst} (${name[l.dst] ?? "ngoài danh mục"})`}</title>
-          </path>
+          <g key={e.key} className={`edge ${on ? `on ${e.level}` : ""}`} onClick={() => onPickEdge?.(e)}
+            tabIndex={onPickEdge ? 0 : undefined} role={onPickEdge ? "button" : undefined} aria-label={lbl}
+            onKeyDown={(ev) => { if (ev.key === "Enter") onPickEdge?.(e); }}>
+            <path d={d} className="hit" />
+            <path d={d} className="flowline" />
+            {on && e.count > 1 && <text x={mx} y={my + 4} className="ecount">{e.count}</text>}
+            <title>{lbl}</title>
+          </g>
         );
       })}
       {devices.map((d) => {
         const p = pos[d.ip];
         if (!p) return null;
         const core = ["cloud", "router", "switch", "ap"].includes(d.role);
-        const cls = `node ${hot.has(d.ip) ? "hot" : ""} ${focus === d.ip ? "focus" : ""}`;
+        const cls = `node ${hot.has(d.ip) ? "hot" : ""} ${focus === d.ip ? "focus" : ""} ${onPickNode ? "pick" : ""}`;
         return (
-          <g key={d.ip} className={cls}>
+          <g key={d.ip} className={cls} onClick={() => onPickNode?.(d.ip)}
+            tabIndex={onPickNode ? 0 : undefined} role={onPickNode ? "button" : undefined}
+            onKeyDown={(ev) => { if (ev.key === "Enter") onPickNode?.(d.ip); }}>
             <circle cx={p.x} cy={p.y} r={core ? 10 : 8} />
             <text x={p.x} y={p.y + (core ? 24 : 20)}>{core ? `${d.device_name} .${d.ip.split(".").pop()}` : `.${d.ip.split(".").pop()}`}</text>
             <title>{`${d.ip} · ${d.device_name} · ${d.role}`}</title>
           </g>
         );
       })}
-      <g className={`node ${links.some((l) => !(l.src in name) || !(l.dst in name)) ? "hot" : ""}`}>
+      <g className={`node ${hot.has("outside") || edges.some((e) => (!(e.src in name) || !(e.dst in name)) && (active(e) || !anyActive)) ? "hot" : ""}`}>
         <circle cx={pos.outside.x} cy={pos.outside.y} r={9} />
         <text x={pos.outside.x} y={pos.outside.y + 23}>IP ngoài danh mục</text>
         <title>IP giả mạo, multicast, broadcast hoặc máy ngoài testbed</title>

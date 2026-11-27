@@ -136,6 +136,24 @@ export function canDecide(p: Policy, level: Level, actor: Role): [boolean, strin
   return RANK[actor] >= RANK[need] ? [true, ""] : [false, `Cần ${p.roles[need].name} duyệt`];
 }
 
+// ---------- gộp sự cố thành cạnh của sơ đồ mạng ----------
+export const LRANK: Record<Level, number> = { M0: 0, M1: 1, M2: 2, M3: 3, M4: 4 };
+export type Edge = { key: string; src: string; dst: string; level: Level; count: number; ids: string[]; rep: string; sim: boolean };
+/** Mỗi cặp nguồn, đích đang có sự cố mở là một cạnh; giữ mức cao nhất và sự cố tiêu biểu (mức cao nhất) của cặp. */
+export function buildEdges(incidents: Incident[]): Edge[] {
+  const m = new Map<string, Edge>();
+  for (const i of incidents) {
+    if (i.status !== "open") continue;
+    const e = m.get(`${i.src}>${i.dst}`);
+    if (!e) m.set(`${i.src}>${i.dst}`, { key: `${i.src}>${i.dst}`, src: i.src, dst: i.dst, level: i.level, count: 1, ids: [i.id], rep: i.id, sim: !!i.sim });
+    else {
+      e.count++; e.ids.push(i.id); e.sim = e.sim || !!i.sim;
+      if (LRANK[i.level] > LRANK[e.level]) { e.level = i.level; e.rep = i.id; }
+    }
+  }
+  return [...m.values()].sort((a, b) => LRANK[a.level] - LRANK[b.level]);   // mức cao vẽ sau, nằm trên
+}
+
 // ---------- thứ tự ưu tiên: cùng quy tắc với src/policy.py (priority) ----------
 export type Prio = { p: number; why: string[]; sla: number; due: number };
 const isGroup = (ip: string) => /^(224|239|255)\./.test(ip) || ip.endsWith(".255");

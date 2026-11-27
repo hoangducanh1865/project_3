@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowUpRight, Bot, CheckCircle2, FileSearch, Search, ShieldQuestion, XCircle } from "lucide-react";
+import { ArrowUpRight, Bot, CheckCircle2, FileSearch, Network, Search, ShieldQuestion, XCircle } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import type { Ctx } from "../ctx";
 import type { Incident } from "../lib";
@@ -50,6 +50,9 @@ export default function Incidents({ ctx, scope }: { ctx: Ctx; scope: Scope }) {
   useEffect(() => {
     const cur = ctx.incidents.find((i) => i.id === ctx.selected);
     if (cur && !inTab(tab, cur)) { const t = TABS[scope].find(([k]) => inTab(k, cur)); if (t) setTab(t[0]); }
+    // cuộn tới dòng đang chọn (ví dụ vừa bấm một đường trên sơ đồ mạng)
+    const id = setTimeout(() => document.querySelector('.table tr[aria-selected="true"]')?.scrollIntoView({ block: "nearest" }), 50);
+    return () => clearTimeout(id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ctx.selected]);
   const current = ctx.incidents.find((i) => i.id === ctx.selected) ?? null;
@@ -144,8 +147,10 @@ function Detail({ ctx, inc }: { ctx: Ctx; inc: Incident }) {
   return (
     <>
       <Panel>
-        <div className="d-head"><LevelBadge level={inc.level} /><div><h3>{ctx.famName(inc.family)} {inc.sim && <Chip tone="strong">diễn tập</Chip>}</h3>
-          <p>{TIER[inc.tier]} · {TACTIC[inc.tactic] ?? inc.tactic}</p></div></div>
+        <div className="d-head"><LevelBadge level={inc.level} />
+          <div className="grow"><h3>{ctx.famName(inc.family)} {inc.sim && <Chip tone="strong">diễn tập</Chip>}</h3>
+            <p>{TIER[inc.tier]} · {TACTIC[inc.tactic] ?? inc.tactic}</p></div>
+          {inc.status === "open" && <button onClick={() => ctx.go("network")}><Network size={14} aria-hidden="true" /> Xem trên sơ đồ mạng</button>}</div>
         {inc.sim && <p className="fine">Sự cố diễn tập: flow tấn công thật chưa dùng khi huấn luyện, điểm do HC-CLOSR chấm sẵn; bạn phát động từ trang Diễn tập tấn công.</p>}
         <KV rows={[
           ["Ưu tiên", pr ? <span key="p"><PrioBadge p={pr.p} /> {pr.why.join("; ")}. Xử lý trong {pr.sla} phút{ctx.stateOf(inc).pending ? `, ${left(pr.due, ctx.now)}` : ""}</span> : "–"],

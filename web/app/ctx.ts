@@ -10,7 +10,8 @@ export type Ctx = {
   stateOf: (i: Incident) => { text: string; pending: boolean; by?: string; owner: "l1" | "l2" | "none" };
   prio: (i: Incident) => Prio | null;
   roleOf: (ip: string) => string | undefined; nameOf: (ip: string) => string; famName: (f: string) => string;
-  go: (page: Page, incident?: string) => void; selected: string | null; setSelected: (id: string | null) => void;
+  go: (page: Page, incident?: string) => void; goIncident: (id: string) => void;
+  selected: string | null; setSelected: (id: string | null) => void;
   now: number; offline: boolean;
 };
 export type Page = "l1" | "l2" | "overview" | "incidents" | "network" | "attack" | "compare" | "labels" | "policy"

@@ -171,9 +171,23 @@ button:focus-visible, select:focus-visible, input:focus-visible, tr:focus-visibl
 .topo .node.hot circle { fill: var(--navy-2); stroke: var(--navy-2); }
 .topo .node.focus circle { fill: var(--navy); stroke: var(--navy); stroke-width: 3; }
 .topo .node text { font-size: 10px; fill: var(--muted); text-anchor: middle; font-family: var(--font-mono), ui-monospace, monospace; }
-.topo .flowline { fill: none; stroke: var(--navy-2); stroke-width: 1.4; opacity: 0.45; cursor: pointer; }
-.topo .flowline:hover { opacity: 0.9; }
-.topo .flowline.on { stroke: var(--navy); stroke-width: 3; opacity: 1; }
+.topo .node.pick { cursor: pointer; }
+.topo .node.pick:hover circle { stroke: var(--navy); }
+/* cạnh: lớp hit trong suốt rộng để dễ bấm, flowline là đường thấy được */
+.topo .edge { cursor: pointer; }
+.topo .edge .hit { fill: none; stroke: transparent; stroke-width: 12; }
+.topo .edge .flowline { fill: none; stroke: var(--navy-3); stroke-width: 1.2; opacity: 0.5; }
+.topo .edge:hover .flowline { stroke: var(--navy); opacity: 0.95; stroke-width: 2.2; }
+.topo .edge:focus-visible { outline: none; }
+.topo .edge:focus-visible .flowline { stroke: var(--navy); opacity: 1; stroke-width: 2.6; }
+.topo .ecount { font-size: 9px; font-weight: 700; fill: var(--navy); text-anchor: middle; }
+/* khi đang chọn một thiết bị hoặc sự cố: làm mờ các cạnh không liên quan */
+.topo.dim .edge:not(.on) .flowline { opacity: 0.1; }
+.topo.dim .edge:not(.on) { cursor: default; }
+.topo .edge.on .flowline { opacity: 1; stroke-width: 2.6; }
+.topo .edge.on.M2 .flowline { stroke: var(--navy-2); stroke-width: 2.4; }
+.topo .edge.on.M3 .flowline { stroke: var(--navy); stroke-width: 3; }
+.topo .edge.on.M4 .flowline { stroke: #082d56; stroke-width: 3.6; }
 
 @media (max-width: 1100px) {
   .split, .grid-2 { grid-template-columns: minmax(0, 1fr); }
@@ -265,3 +279,5 @@ pre.code.block { margin: 10px 0 0; padding: 10px 12px; overflow: auto; white-spa
 .detail .cmp-grid { grid-template-columns: minmax(0, 1fr); }
 .cmp-card .kv div { grid-template-columns: 96px minmax(0, 1fr); }
 .cmp-card .chip { justify-self: start; }
+.d-head .grow { flex: 1; min-width: 0; }
+.d-head button { flex: none; height: 28px; font-size: 12px; }

@@ -3,7 +3,7 @@
 import { Search } from "lucide-react";
 import { useMemo, useState } from "react";
 import type { Ctx } from "../ctx";
-import { nf, utc } from "../lib";
+import { buildEdges, nf, utc } from "../lib";
 import { Panel, Segmented, Stat, Topology } from "../ui";
 
 const PAGE = 40;
@@ -36,7 +36,9 @@ export default function NetworkView({ ctx }: { ctx: Ctx }) {
     return c;
   }, [ctx.incidents]);
   const totals = (src?.files ?? []).reduce((a, f) => ({ flows: a.flows + f.flows, att: a.att + f.attack_flows }), { flows: 0, att: 0 });
-  const links = ctx.incidents.filter((i) => i.status === "open").map((i) => ({ id: i.id, src: i.src, dst: i.dst, on: i.dst === focus || i.src === focus }));
+  const edges = useMemo(() => buildEdges(ctx.incidents), [ctx.incidents]);
+  // sự cố đang chọn (ví dụ vừa bấm "Xem trên sơ đồ mạng" từ chi tiết sự cố): làm nổi cạnh của nó
+  const selInc = ctx.incidents.find((i) => i.id === ctx.selected && i.status === "open") ?? null;
   const shown = files.slice(page * PAGE, (page + 1) * PAGE);
   return (
     <>
@@ -49,9 +51,15 @@ export default function NetworkView({ ctx }: { ctx: Ctx }) {
         <Stat label="Flow đã trích" value={src ? nf(totals.flows) : undefined} />
         <Stat label="Flow tấn công sau gán nhãn lại" value={src ? nf(totals.att) : undefined} />
       </section>
-      <Panel title="Sơ đồ mạng" sub={focus ? `Đang lọc theo ${focus}` : "Theo danh mục thiết bị công bố kèm bộ dữ liệu"}
-        actions={focus && <button onClick={() => setFocus(null)}>Bỏ lọc</button>}>
-        <Topology devices={devices} links={links} focus={focus} />
+      <Panel title="Sơ đồ mạng" sub={focus ? `Đang xem thiết bị ${focus}: chỉ hiện sự cố liên quan`
+        : selInc ? `Đường nối sáng là sự cố đang chọn (${selInc.src} → ${selInc.dst})`
+          : `${edges.length} cặp nguồn–đích đang có sự cố mở. Bấm một đường để mở sự cố, bấm một thiết bị để lọc.`}
+        actions={(focus || selInc) && <button onClick={() => { setFocus(null); ctx.setSelected(null); }}>Bỏ lọc</button>}>
+        <Topology devices={devices} edges={edges} focus={focus} selected={selInc?.id ?? null}
+          onPickNode={(ip) => { setFocus(focus === ip ? null : ip); ctx.setSelected(null); setTab("files"); setPage(0); }}
+          onPickEdge={(e) => ctx.goIncident(e.rep)} />
+        {!focus && !selInc && edges.length > 0 &&
+          <p className="fine pad">Màu đường theo mức ứng phó cao nhất của cặp; số trên đường là số sự cố của cặp đó.</p>}
       </Panel>
       <Panel flush title={tab === "files" ? "Tệp nguồn" : "Thiết bị"} actions={
         <div className="toolbar">

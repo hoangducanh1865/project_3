@@ -115,6 +115,7 @@ export default function App() {
       return { text: `Chờ ${pl.approverRole === "lead" ? "L2" : "L1"} duyệt`, pending: true, owner: toLead ? "l2" : "l1" };
     },
     go: (p, inc) => { setPage(p); location.hash = p; if (inc) setSelected(inc); },
+    goIncident: (id) => { setSelected(id); setPage(home); location.hash = home; },
   };
   const mine = ctx.incidents.filter((i) => { const s = ctx.stateOf(i); return s.pending && s.owner === (role === "lead" ? "l2" : "l1"); }).length;
   const stale = live ? now - live.updated > 180 : false;

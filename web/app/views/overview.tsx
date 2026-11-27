@@ -2,7 +2,7 @@
 
 import type { Ctx } from "../ctx";
 import type { Live } from "../lib";
-import { hm, nf, pct, TACTIC } from "../lib";
+import { buildEdges, hm, nf, pct, TACTIC } from "../lib";
 import { AlertChart, LevelBadge, Panel, Stat, Topology } from "../ui";
 
 export default function Overview({ ctx, live }: { ctx: Ctx; live: Live | null }) {
@@ -10,7 +10,7 @@ export default function Overview({ ctx, live }: { ctx: Ctx; live: Live | null })
   const open = ctx.incidents.filter((i) => i.status === "open");
   const pending = ctx.incidents.filter((i) => ctx.stateOf(i).pending);
   const devices = ctx.sources?.devices ?? ctx.card?.devices ?? [];
-  const links = open.map((i) => ({ id: i.id, src: i.src, dst: i.dst, on: false }));
+  const edges = buildEdges(ctx.incidents);
   return (
     <>
       <div className="page-head">
@@ -47,8 +47,9 @@ export default function Overview({ ctx, live }: { ctx: Ctx; live: Live | null })
           {ctx.incidents.length === 0 && <p className="empty">Chưa có sự cố.</p>}
         </Panel>
       </div>
-      <Panel title="Sơ đồ mạng" sub="Đường nối là các sự cố đang mở; bấm vào đường để xem chi tiết">
-        <Topology devices={devices} links={links} onPick={(id) => ctx.go("incidents", id)} />
+      <Panel title="Sơ đồ mạng" sub={`${edges.length} cặp nguồn–đích đang có sự cố mở; bấm một đường để mở sự cố`}>
+        <Topology devices={devices} edges={edges} onPickEdge={(e) => ctx.goIncident(e.rep)}
+          onPickNode={() => ctx.go("network")} />
       </Panel>
     </>
   );
