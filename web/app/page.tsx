@@ -1,44 +1,65 @@
 "use client";
 
-import { BookOpen, Crosshair, Database, LayoutDashboard, Network, ShieldAlert, ShieldCheck, UserCog } from "lucide-react";
+import {
+  BookOpen, ClipboardCheck, Crosshair, Database, Inbox, LayoutDashboard, LifeBuoy, LogOut, Network, Scale, ShieldAlert,
+  ShieldCheck, UserCog, WifiOff,
+} from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import type { Ctx, Decision, Page } from "./ctx";
-import type { Attacks, AttackScenario, Card, Incident, Labels, Live, Policy, Role, Sources } from "./lib";
-import { hm, planFor, useLive, useStatic, useStored } from "./lib";
+import type { Attacks, AttackScenario, Card, Compare, Incident, Labels, Live, Policy, Role, Runbook, Sources } from "./lib";
+import { hm, planFor, priorityOf, useLive, useStatic, useStored } from "./lib";
 import AttackConsole from "./views/attack";
+import CompareView from "./views/compare";
+import Gate from "./views/gate";
 import Incidents from "./views/incidents";
 import LabelsView from "./views/labels";
 import Model from "./views/model";
 import NetworkView from "./views/network";
 import Overview from "./views/overview";
 import PolicyView from "./views/policy";
+import RunbookView from "./views/runbook";
 
-const NAV: [Page, string, typeof LayoutDashboard][] = [
-  ["overview", "Tổng quan", LayoutDashboard], ["incidents", "Sự cố", ShieldAlert], ["network", "Mạng và nguồn dữ liệu", Network],
-  ["attack", "Diễn tập tấn công", Crosshair],
-  ["labels", "Nhãn và tri thức", BookOpen], ["policy", "Phân quyền và cấu hình", UserCog], ["model", "Dữ liệu và mô hình", Database],
+type Nav = [Page, string, typeof LayoutDashboard];
+const COMMON: Nav[] = [
+  ["overview", "Tổng quan", LayoutDashboard], ["network", "Mạng và nguồn dữ liệu", Network],
+  ["attack", "Diễn tập tấn công", Crosshair], ["compare", "So sánh mô hình", Scale], ["labels", "Nhãn và tri thức", BookOpen],
 ];
+const RUNBOOK: Nav = ["runbook", "Khi hệ thống gián đoạn", LifeBuoy];
+// Mỗi vai trò một bộ trang: L1 làm hàng đợi của mình, L2 duyệt và rà soát, chỉnh cấu hình.
+const NAV: Record<"analyst" | "lead", Nav[]> = {
+  analyst: [["l1", "Hàng đợi L1", Inbox], ...COMMON, RUNBOOK],
+  lead: [["l2", "Bàn trưởng ca", ClipboardCheck], ["incidents", "Tất cả sự cố", ShieldAlert], ...COMMON,
+    ["policy", "Phân quyền và cấu hình", UserCog], ["model", "Dữ liệu và mô hình", Database], RUNBOOK],
+};
 
 export default function App() {
+  const [role, setRole, roleReady] = useStored<Role | null>("ca-truc", null);
   const [page, setPage] = useState<Page>("overview");
   const [selected, setSelected] = useState<string | null>(null);
-  const { live, error } = useLive();
+  const { live, error, offline } = useLive();
   const labels = useStatic<Labels>("labels").data;
   const policy = useStatic<Policy>("policy").data;
   const sources = useStatic<Sources>("sources").data;
   const card = useStatic<Card>("card").data;
   const attacks = useStatic<Attacks>("attacks").data;
-  const [role, setRole] = useStored<Role>("vai-tro", "analyst");
+  const compare = useStatic<Compare>("compare").data;
+  const runbook = useStatic<Runbook>("runbook").data;
   const [decisions, setDecisions] = useStored<Record<string, Decision>>("quyet-dinh", {});
   const [injected, setInjected] = useStored<Incident[]>("dien-tap", []);
   const [now, setNow] = useState(() => Date.now() / 1000);
+  const nav = role === "lead" ? NAV.lead : NAV.analyst;
+  const home: Page = role === "lead" ? "l2" : "l1";
 
   useEffect(() => {
-    const read = () => { const h = location.hash.slice(1) as Page; if (NAV.some(([k]) => k === h)) setPage(h); };
+    const read = () => { const h = location.hash.slice(1) as Page; if (h) setPage(h); };
     read(); window.addEventListener("hashchange", read);
     const id = setInterval(() => setNow(Date.now() / 1000), 15000);
+    // Lưu trang và dữ liệu lần gần nhất để vẫn mở được sổ tay và số liệu cũ khi máy chủ không trả lời (public/sw.js).
+    if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => undefined);
     return () => { window.removeEventListener("hashchange", read); clearInterval(id); };
   }, []);
+  // Trang không thuộc vai trò hiện tại thì về trang chính của vai trò.
+  useEffect(() => { if (role && !nav.some(([k]) => k === page)) setPage(home); }, [role, page, nav, home]);
 
   const devices = useMemo(() => sources?.devices ?? card?.devices ?? [], [sources, card]);
   const byIp = useMemo(() => Object.fromEntries(devices.map((d) => [d.ip, d])), [devices]);
@@ -51,38 +72,51 @@ export default function App() {
     const series = live.series.map((p, k) => (k === live.series.length - 1 ? { ...p, flows: p.flows + f, alerts: p.alerts + a } : p));
     return { ...live, series, summary: { ...live.summary, flows_60m: live.summary.flows_60m + f, alerts_60m: live.summary.alerts_60m + a } };
   }, [live, injected]);
+
+  if (!roleReady) return null;
+  if (!role || role === "system" || role === "ai") return <Gate policy={policy} onPick={(r) => { setRole(r); setPage(r === "lead" ? "l2" : "l1"); location.hash = r === "lead" ? "l2" : "l1"; }} />;
+
+  const roleOf = (ip: string) => byIp[ip]?.role;
   const ctx: Ctx = {
-    incidents, labels, policy, sources, card, attacks, role, decisions, selected, setSelected, now, simCount: injected.length,
+    incidents, labels, policy, sources, card, attacks, compare, runbook, role, decisions, selected, setSelected, now,
+    offline, simCount: injected.length,
     decide: (id, d) => {
       const next = { ...decisions };
       if (d) next[id] = { decision: d, by: role, at: Date.now() / 1000 }; else delete next[id];
       setDecisions(next);
     },
-    launch: (s, dstIp) => {
+    launch: (s: AttackScenario, dstIp) => {
       const t = Date.now() / 1000;
       const inc: Incident = { ...s.incident, id: `sim-${Date.now()}`, src: s.src_ip, dst: dstIp, opened: t, last: t,
         status: "open", campaign: null, sim: true };
       setInjected([inc, ...injected].slice(0, 12));
-      setSelected(inc.id); setPage("incidents"); location.hash = "incidents";
+      setSelected(inc.id); setPage(home); location.hash = home;
     },
     clearSim: () => setInjected([]),
-    roleOf: (ip) => byIp[ip]?.role,
+    roleOf,
     nameOf: (ip) => byIp[ip]?.device_name ?? "ngoài danh mục",
     famName: (f) => labels?.families[f]?.name ?? f,
+    prio: (i) => (policy ? priorityOf(policy, i, roleOf) : null),
     stateOf: (i) => {
       const d = decisions[i.id];
-      if (d) return { text: `${d.decision === "approved" ? "Đã duyệt" : "Đã từ chối"} lúc ${hm(d.at)}`, pending: false, by: policy?.roles[d.by].name };
-      if (!policy) return { text: "", pending: false };
+      const by = d ? policy?.roles[d.by].name : undefined;
+      if (d?.decision === "escalated") return { text: `L1 chuyển lên lúc ${hm(d.at)}, chờ L2`, pending: true, by, owner: "l2" };
+      if (d) {
+        const txt = { approved: "Đã duyệt", rejected: "Đã từ chối", false_positive: "Báo nhầm, đã xác minh" }[d.decision];
+        return { text: `${txt} lúc ${hm(d.at)}`, pending: false, by, owner: "none" };
+      }
+      if (!policy) return { text: "", pending: false, owner: "none" };
       const pl = planFor(policy, i.level, byIp[i.dst]?.role);
-      if (!pl.approverRole) return { text: "Hệ thống tự xử lý", pending: false };
-      if (i.status === "closed") return { text: "Đã đóng, không ai duyệt", pending: false };
+      const toLead = policy.escalate_to_lead.includes(i.level) || pl.approverRole === "lead";
+      if (!pl.approverRole) return { text: "Hệ thống tự xử lý", pending: false, owner: "none" };
+      if (i.status === "closed") return { text: "Đã đóng, không ai duyệt", pending: false, owner: "none" };
       if (pl.ai === "act_on_timeout" && now - i.opened > policy.ai.timeout_min * 60)
-        return { text: `AI đã ${pl.actionName.toLowerCase()} ${pl.ttl} phút (hết giờ chờ)`, pending: false, by: "Trợ lý AI" };
-      return { text: `Chờ ${pl.approver} duyệt`, pending: true };
+        return { text: `AI đã ${pl.actionName.toLowerCase()} ${pl.ttl} phút, chờ L2 rà soát`, pending: false, by: "Trợ lý AI", owner: "l2" };
+      return { text: `Chờ ${pl.approverRole === "lead" ? "L2" : "L1"} duyệt`, pending: true, owner: toLead ? "l2" : "l1" };
     },
     go: (p, inc) => { setPage(p); location.hash = p; if (inc) setSelected(inc); },
   };
-  const pending = ctx.incidents.filter((i) => ctx.stateOf(i).pending).length;
+  const mine = ctx.incidents.filter((i) => { const s = ctx.stateOf(i); return s.pending && s.owner === (role === "lead" ? "l2" : "l1"); }).length;
   const stale = live ? now - live.updated > 180 : false;
 
   return (
@@ -91,10 +125,10 @@ export default function App() {
         <div className="brand"><span className="mark"><ShieldCheck size={18} aria-hidden="true" /></span>
           <div><strong>IIoT SOC</strong><small>HC-CLOSR · DataSense 2025</small></div></div>
         <nav aria-label="Trang">
-          {NAV.map(([k, label, Icon]) => (
+          {nav.map(([k, label, Icon]) => (
             <a key={k} href={`#${k}`} aria-current={page === k ? "page" : undefined} onClick={() => setPage(k)}>
               <Icon size={16} aria-hidden="true" /><span>{label}</span>
-              {k === "incidents" && pending > 0 && <b>{pending}</b>}
+              {k === home && mine > 0 && <b>{mine}</b>}
             </a>
           ))}
         </nav>
@@ -103,24 +137,34 @@ export default function App() {
       <div className="main">
         <header className="top">
           <div className="status">
-            <span className={stale || error ? "dot off" : "dot"} aria-hidden="true" />
-            {error ? error : live ? `Đang phát lại · cập nhật ${hm(live.updated)}` : "Đang tải..."}
+            <span className={stale || error || offline ? "dot off" : "dot"} aria-hidden="true" />
+            {offline ? "Mất kết nối máy chủ, đang xem bản lưu" : error ? error : live ? `Đang phát lại · cập nhật ${hm(live.updated)}` : "Đang tải..."}
           </div>
-          <label className="role">Vai trò
-            <select value={role} onChange={(e) => setRole(e.target.value as Role)}>
-              <option value="analyst">{policy?.roles.analyst.name ?? "Chuyên viên trực (L1)"}</option>
-              <option value="lead">{policy?.roles.lead.name ?? "Trưởng ca (L2)"}</option>
-            </select>
-          </label>
+          <div className="role">
+            <span className="who">{policy?.roles[role].name ?? role}</span>
+            <button onClick={() => { setRole(null); location.hash = ""; }}><LogOut size={14} aria-hidden="true" /> Đổi ca</button>
+          </div>
         </header>
         <main className="content">
+          {(offline || stale) && (
+            <div className="banner" role="status">
+              <WifiOff size={16} aria-hidden="true" />
+              <span>{offline ? "Không kết nối được máy chủ giám sát. Số liệu dưới đây là bản lưu lần trước, không phải trạng thái hiện tại."
+                : "Luồng giám sát không cập nhật quá 3 phút."} Cảnh báo từ M3 vẫn gửi qua Telegram; xử lý theo sổ tay.</span>
+              <button onClick={() => ctx.go("runbook")}>Mở sổ tay</button>
+            </div>
+          )}
+          {page === "l1" && <Incidents ctx={ctx} scope="l1" />}
+          {page === "l2" && <Incidents ctx={ctx} scope="l2" />}
+          {page === "incidents" && <Incidents ctx={ctx} scope="all" />}
           {page === "overview" && <Overview ctx={ctx} live={livePlus} />}
-          {page === "incidents" && <Incidents ctx={ctx} />}
           {page === "network" && <NetworkView ctx={ctx} />}
           {page === "attack" && <AttackConsole ctx={ctx} />}
+          {page === "compare" && <CompareView ctx={ctx} />}
           {page === "labels" && <LabelsView ctx={ctx} />}
           {page === "policy" && <PolicyView ctx={ctx} />}
           {page === "model" && <Model card={card} />}
+          {page === "runbook" && <RunbookView ctx={ctx} />}
         </main>
       </div>
     </div>

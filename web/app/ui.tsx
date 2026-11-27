@@ -9,6 +9,10 @@ export function LevelBadge({ level }: { level: string }) {
   return <span className={`level ${level}`} title={`Mức ứng phó ${level}`}>{level}</span>;
 }
 
+export function PrioBadge({ p }: { p: number }) {
+  return <span className={`prio P${p}`} title={`Ưu tiên P${p}`}>P{p}</span>;
+}
+
 export function Chip({ children, tone }: { children: ReactNode; tone?: "strong" | "muted" }) {
   return <span className={`chip ${tone ?? ""}`}>{children}</span>;
 }

@@ -29,3 +29,39 @@ ai:
   forbidden_actions: [isolate]
   protected_roles: [router, switch, ap, mqtt-broker, edge, cloud]
   must_cite: true         # mỗi đề xuất của AI phải dẫn tài liệu nhãn và biện pháp D3FEND đã truy xuất
+
+# Phân việc theo vai trò (web tách trang cho L1 và L2).
+duties:
+  analyst: [xử lý hàng đợi theo thứ tự ưu tiên, xác minh bằng chứng, đánh dấu báo nhầm, duyệt M2 và M3,
+            chuyển L2 khi vượt quyền hoặc không chắc chắn]
+  lead:    [duyệt M4 và các sự cố L1 chuyển lên, rà soát hành động AI đã tự thực hiện khi hết giờ chờ,
+            theo dõi sự cố quá hạn xử lý, chỉnh cấu hình phân quyền và ngưỡng]
+escalate_to_lead: [M4]   # mức luôn vào hàng đợi L2
+
+# Thứ tự ưu tiên xử lý sự cố. Dựa trên các yếu tố NIST SP 800-61r2 mục 3.2.6 (tác động chức năng, khả năng phục hồi)
+# và độ tin cậy của cảnh báo. Bậc gốc từ ma trận mức ứng phó × độ quan trọng của máy đích, rồi điều chỉnh từng bậc.
+# Quy tắc thiết kế của đề tài, đánh giá trên luồng 24 giờ bằng scripts/eval_priority.py.
+priority:
+  asset:            # độ quan trọng của máy đích: 3 hạ tầng, 2 thiết bị đo và quan sát, 1 còn lại
+    router: 3
+    switch: 3
+    ap: 3
+    mqtt-broker: 3
+    edge: 3
+    cloud: 3
+    sensor: 2
+    camera: 2
+    smart-plug: 1
+    default: 1
+  matrix:           # bậc gốc theo mức, cột là độ quan trọng 1, 2, 3 (1 là khẩn nhất)
+    M4: [1, 1, 1]
+    M3: [3, 2, 2]
+    M2: [3, 3, 2]
+    M1: [4, 4, 3]
+    M0: [4, 4, 4]
+  # Nguồn không thuộc danh mục tài sản đã đăng ký: nâng một bậc. Danh mục thật của mạng không có máy tấn công, nên
+  # các vai trò dưới đây được coi là ngoài danh mục.
+  not_inventory: [attacker]
+  raise_tier2: true          # tầng 2: chiến thuật khớp ở cả mức họ và mức chiến thuật, nâng một bậc
+  lower_multicast: true      # đích là multicast hoặc broadcast (mDNS, SSDP): hạ một bậc
+  sla_min: {1: 5, 2: 15, 3: 60, 4: 240}   # thời gian tối đa từ lúc mở tới lúc có người xử lý

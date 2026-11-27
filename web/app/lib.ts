@@ -13,9 +13,12 @@ export type Incident = {
   tier: number; tactic: string; L: number; I: number; R: number; level: Level; action: string; reversible: boolean;
   mode: string; d3fend_now: string[]; d3fend_later: string[]; evidence?: Evidence[]; files?: string[]; sim?: boolean;
 };
+export type Verdict = { alerts: number; flows: number; labels?: [string, number][]; tiers?: Record<string, number>;
+  level: Level | null; opens: boolean };
 export type AttackScenario = {
   family: string; known: boolean; file: string; src_ip: string; dst_ip: string;
   incident: Omit<Incident, "id" | "src" | "dst" | "opened" | "last" | "status" | "campaign">;
+  compare?: Partial<Record<"xgboost" | "closr" | "hc_closr", Verdict>>;
 };
 export type Attacks = { generated: string; heldout: string; note: string; scenarios: AttackScenario[]; skipped: string[] };
 export type Level = "M0" | "M1" | "M2" | "M3" | "M4";
@@ -45,8 +48,13 @@ export type Family = {
 };
 export type Labels = { attack_version: string; checked: string; dataset: string; families: Record<string, Family>; report: string };
 export type Role = "system" | "ai" | "analyst" | "lead";
+export type Priority = {
+  asset: Record<string, number>; matrix: Record<Level, [number, number, number]>; not_inventory: string[];
+  raise_tier2: boolean; lower_multicast: boolean; sla_min: Record<string, number>;
+};
 export type Policy = {
   roles: Record<Role, { name: string }>;
+  duties: Record<"analyst" | "lead", string[]>; escalate_to_lead: Level[]; priority: Priority;
   levels: Record<Level, { action: string; ttl: number | null; executor: Role; approver: Role | null; ai: "suggest" | "act_on_timeout" }>;
   actions: Record<string, { name: string; reversible: boolean; desc: string }>;
   ai: { timeout_min: number; forbidden_actions: string[]; protected_roles: string[]; must_cite: boolean };
@@ -73,28 +81,33 @@ export function useStatic<T>(name: string) {
   return { data, error };
 }
 
+/** Luồng giám sát. offline: máy chủ không trả lời, dữ liệu đang hiển thị là bản service worker lưu lần trước. */
 export function useLive(pollMs = 15000) {
   const [live, setLive] = useState<Live | null>(null);
   const [error, setError] = useState("");
+  const [offline, setOffline] = useState(false);
   const poll = useCallback(async () => {
     try {
       const r = await fetch("/api/live", { cache: "no-store" });
       if (!r.ok) throw new Error(`Máy chủ trả lỗi ${r.status}.`);
+      setOffline(r.headers.get("x-offline") === "1");
       setLive(await r.json()); setError("");
-    } catch (e) { setError((e as Error).message); }
+    } catch (e) { setOffline(true); setError((e as Error).message); }
   }, []);
   useEffect(() => { poll(); const id = setInterval(poll, pollMs); return () => clearInterval(id); }, [poll, pollMs]);
-  return { live, error };
+  return { live, error, offline };
 }
 
 /** Giá trị lưu ở trình duyệt (vai trò đang dùng, quyết định đã ghi). Bọc try/catch vì có thể bị chặn. */
-export function useStored<T>(key: string, init: T): [T, (v: T) => void] {
+export function useStored<T>(key: string, init: T): [T, (v: T) => void, boolean] {
   const [v, setV] = useState<T>(init);
+  const [ready, setReady] = useState(false);
   useEffect(() => {
     try { const s = localStorage.getItem(key); if (s) setV(JSON.parse(s)); } catch { /* bỏ qua */ }
+    setReady(true);
   }, [key]);
   const set = (x: T) => { setV(x); try { localStorage.setItem(key, JSON.stringify(x)); } catch { /* bỏ qua */ } };
-  return [v, set];
+  return [v, set, ready];
 }
 
 // ---------- phân quyền: cùng quy tắc với src/policy.py ----------
@@ -123,6 +136,44 @@ export function canDecide(p: Policy, level: Level, actor: Role): [boolean, strin
   return RANK[actor] >= RANK[need] ? [true, ""] : [false, `Cần ${p.roles[need].name} duyệt`];
 }
 
+// ---------- thứ tự ưu tiên: cùng quy tắc với src/policy.py (priority) ----------
+export type Prio = { p: number; why: string[]; sla: number; due: number };
+const isGroup = (ip: string) => /^(224|239|255)\./.test(ip) || ip.endsWith(".255");
+export function priorityOf(pol: Policy, i: Incident, roleOf: (ip: string) => string | undefined): Prio {
+  const q = pol.priority;
+  const dr = roleOf(i.dst), sr = roleOf(i.src);
+  const c = q.asset[dr ?? ""] ?? q.asset.default;
+  let p = q.matrix[i.level][c - 1];
+  const why = [`${i.level}, máy đích mức quan trọng ${c}`];
+  if (!sr || q.not_inventory.includes(sr)) { p -= 1; why.push("nguồn ngoài danh mục tài sản"); }
+  if (q.raise_tier2 && i.tier === 2) { p -= 1; why.push("chiến thuật khớp ở cả hai mức"); }
+  if (q.lower_multicast && isGroup(i.dst)) { p += 1; why.push("đích là địa chỉ nhóm"); }
+  p = Math.min(4, Math.max(1, p));
+  const sla = q.sla_min[String(p)];
+  return { p, why, sla, due: i.opened + sla * 60 };
+}
+/** Sắp xếp hàng đợi: bậc ưu tiên, R cao, nhiều cảnh báo, mở sớm. */
+export function byPriority(pol: Policy, roleOf: (ip: string) => string | undefined) {
+  return (a: Incident, b: Incident) => {
+    const pa = priorityOf(pol, a, roleOf).p, pb = priorityOf(pol, b, roleOf).p;
+    return pa - pb || b.R - a.R || b.alerts - a.alerts || a.opened - b.opened;
+  };
+}
+export const left = (due: number, now: number) => {
+  const m = Math.round((due - now) / 60);
+  return m >= 0 ? `còn ${m} phút` : `quá hạn ${-m} phút`;
+};
+
+// ---------- so sánh mô hình (scripts/build_compare.py) ----------
+export type Row = { model: string; name: string; auroc: number; tpr: number; fpr: number; sd_auroc?: number; sd_tpr?: number; n: number };
+export type Compare = {
+  generated: string; note: string;
+  indomain: { title: string; rows: Row[]; wins?: { vs: string; metric: string; win: number; loss: number; p: number }[] };
+  cross: { title: string; target: string; zero: Row[]; cal: Row[]; families?: { family: string; seen: boolean; hc: number; xgb: number; closr: number }[] }[];
+  ablation?: { step: string; model: string; ds: [number, number] | null; cross: [number, number] | null; cross_cal: [number, number] | null }[];
+};
+export type Runbook = { updated: string; sections: { id: string; title: string; who: string; steps: string[]; cmds?: string[] }[] };
+
 // ---------- định dạng ----------
 export const nf = (x: number) => x.toLocaleString("vi-VN");
 export const num = (x: number, d = 3) => x.toFixed(d).replace(".", ",");
@@ -133,6 +184,7 @@ export const big = (x: number) => (Math.abs(x) >= 1000 ? Math.round(x).toLocaleS
 export const PROTO: Record<number, string> = { 1: "ICMP", 6: "TCP", 17: "UDP" };
 export const TACTIC: Record<string, string> = {
   impact: "Impact", credential_access: "Credential Access", initial_access: "Initial Access", discovery: "Discovery",
+  command_and_control: "Command and Control",
   unknown: "Chưa xác định", benign: "Bình thường",
 };
 export const TIER: Record<number, string> = { 1: "Tấn công đã biết", 2: "Biến thể của chiến thuật đã biết", 3: "Hành vi hoàn toàn mới" };

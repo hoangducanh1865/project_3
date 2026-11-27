@@ -2,14 +2,18 @@
 
 import type { Ctx } from "../ctx";
 import type { Level } from "../lib";
-import { planFor } from "../lib";
-import { KV, LevelBadge, Panel } from "../ui";
+import { planFor, useStatic } from "../lib";
+import { KV, LevelBadge, Panel, PrioBadge } from "../ui";
+
+type PrioEval = { n: number; true: number; svc: number[]; buckets: Record<string, Record<string, { n: number; true: number }>>;
+  sim: Record<string, Record<string, { true_median_wait: number }>> };
 
 const LEVELS: Level[] = ["M0", "M1", "M2", "M3", "M4"];
 const R_MAX: Record<Level, string> = { M0: "R ≤ 3", M1: "4–6", M2: "7–12", M3: "13–16", M4: "17–25" };
 
 export default function PolicyView({ ctx }: { ctx: Ctx }) {
   const p = ctx.policy;
+  const prio = useStatic<PrioEval>("priority").data;
   if (!p) return <p className="empty">Đang tải...</p>;
   return (
     <>
@@ -33,6 +37,31 @@ export default function PolicyView({ ctx }: { ctx: Ctx }) {
         </div>
       </Panel>
       <div className="grid-2">
+        <Panel title="Thứ tự ưu tiên xử lý" sub={<span>Nguồn: <code>conf/policy.yaml</code> mục priority, cùng quy tắc với <code>src/policy.py</code></span>}>
+          <div className="scroll">
+            <table className="table compact static">
+              <thead><tr><th>Mức</th><th>Máy đích quan trọng 1</th><th>Quan trọng 2</th><th>Quan trọng 3 (hạ tầng)</th></tr></thead>
+              <tbody>{LEVELS.slice().reverse().map((lv) => (
+                <tr key={lv}><td><LevelBadge level={lv} /></td>{p.priority.matrix[lv].map((x, k) => <td key={k}><PrioBadge p={x} /></td>)}</tr>))}</tbody>
+            </table>
+          </div>
+          <KV rows={[
+            ["Nâng một bậc", "Nguồn ngoài danh mục tài sản; tầng 2 (chiến thuật khớp ở cả hai mức)"],
+            ["Hạ một bậc", "Đích là địa chỉ multicast hoặc broadcast"],
+            ["Thời hạn xử lý", Object.entries(p.priority.sla_min).map(([k, v]) => `P${k}: ${v} phút`).join(", ")],
+            ["Cùng bậc", "R cao hơn, nhiều cảnh báo hơn, mở sớm hơn xếp trước"],
+          ]} />
+          {prio && <p className="fine">Trên luồng 24 giờ ({prio.n} sự cố, {prio.true} sự cố thật), một chuyên viên xử lý mỗi sự cố {prio.svc[1]} phút:
+            sự cố thật chờ trung vị {prio.sim[String(prio.svc[1])]?.fifo.true_median_wait} phút nếu xếp theo thời điểm mở,
+            {" "}{prio.sim[String(prio.svc[1])]?.priority.true_median_wait} phút nếu xếp theo ưu tiên. P1 có {prio.buckets.priority["1"].true}/{prio.buckets.priority["1"].n} sự cố thật,
+            P4 có {prio.buckets.priority["4"].true}/{prio.buckets.priority["4"].n}.</p>}
+        </Panel>
+        <Panel title="Phân việc theo vai trò">
+          <KV rows={(["analyst", "lead"] as const).map((r) => [p.roles[r].name, p.duties[r].join("; ")])} />
+          <p className="fine">Mức luôn thuộc trưởng ca: {p.escalate_to_lead.join(", ")}. L1 chuyển lên L2 khi vượt quyền hoặc không chắc chắn.</p>
+        </Panel>
+      </div>
+      <div className="grid-2">
         <Panel title="Giới hạn của trợ lý AI">
           <KV rows={[
             ["Chờ người duyệt", `${p.ai.timeout_min} phút, sau đó AI mới được thực hiện hành động cho phép ở mức M2`],
@@ -48,7 +77,7 @@ export default function PolicyView({ ctx }: { ctx: Ctx }) {
             analyst: "Duyệt M2, M3",
             lead: "Duyệt mọi mức, kể cả M4 (khó đảo ngược)",
           } as Record<string, string>)[k]])} />
-          <p className="fine">Đổi vai trò ở góc trên để thấy nút duyệt khoá hoặc mở theo quyền.</p>
+          <p className="fine">Bấm Đổi ca ở góc trên để vào vai trò khác: mỗi vai trò có bộ trang và nút duyệt riêng.</p>
         </Panel>
       </div>
       <div className="grid-2">

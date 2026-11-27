@@ -6,6 +6,7 @@ import type { Ctx } from "../ctx";
 import type { AttackScenario } from "../lib";
 import { num, planFor, TACTIC, TIER } from "../lib";
 import { Chip, KV, LevelBadge, Panel, Stat } from "../ui";
+import { ScenarioCard } from "./compare";
 
 function meanScore(s: AttackScenario) {
   const ev = s.incident.evidence ?? [];
@@ -78,6 +79,12 @@ export default function AttackConsole({ ctx }: { ctx: Ctx }) {
             <Stat label="Điểm OOD trung bình" value={num(meanScore(sc), 2)} hint={thr !== undefined ? `ngưỡng ${num(thr)}` : undefined} />
             <Stat label="Cảnh báo" value={`${sc.incident.alerts}/${sc.incident.flows}`} hint="flow bị cảnh báo" />
           </section>
+
+          {sc.compare && (
+            <Panel title="Mô hình cũ làm gì với cùng các flow này" sub="XGBoost và CLOSR [16] huấn luyện trên đúng phép chia của HC-CLOSR">
+              <ScenarioCard ctx={ctx} s={sc} />
+            </Panel>
+          )}
 
           <Panel title="Ứng phó nếu phát động vào máy này">
             <KV rows={[

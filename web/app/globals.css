@@ -206,3 +206,62 @@ button.big { width: 100%; height: auto; justify-content: center; padding: 10px; 
 .tgt > span { color: var(--muted); font-size: 12px; }
 .tgt small { color: var(--faint); font-size: 11.5px; }
 .tgt select { width: 100%; height: auto; min-height: 32px; white-space: normal; }
+
+/* ưu tiên P1-P4: cùng thang navy với mức ứng phó */
+.prio { display: inline-block; min-width: 26px; padding: 1px 6px; border-radius: 5px; font-size: 11.5px; font-weight: 650; text-align: center; }
+.prio.P1 { background: #0b3a6e; color: #fff; }
+.prio.P2 { background: #2f5f93; color: #fff; }
+.prio.P3 { background: #b9cde4; color: #12345b; }
+.prio.P4 { background: #eef2f7; color: #4a5a6e; }
+.pad { padding: 0 16px 12px; }
+
+/* vào ca */
+.gate { min-height: 100vh; display: grid; place-items: center; padding: 24px 16px; background: var(--bg); }
+.gate-box { width: min(760px, 100%); display: grid; gap: 14px; padding: 28px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); }
+.gate-box h1 { font-size: 22px; font-weight: 650; }
+.gate-box > p { color: var(--muted); }
+.brand.dark strong { color: var(--ink); }
+.brand.dark small { color: var(--muted); }
+.gate-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.gate-card { display: grid; gap: 8px; height: auto; padding: 16px; text-align: left; align-content: start; white-space: normal; border-radius: var(--radius); }
+.gate-card:hover { border-color: var(--navy-2); background: var(--tint); }
+.gate-title { display: flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 650; color: var(--navy); }
+.gate-sub { color: var(--muted); font-weight: 400; }
+.gate-card ul { margin: 0; padding-left: 18px; color: var(--ink); font-weight: 400; display: grid; gap: 2px; }
+.role .who { font-weight: 600; color: var(--ink); }
+
+/* mất kết nối */
+.banner { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 10px 14px; border: 1px solid var(--navy-3); border-radius: var(--radius); background: var(--tint); color: var(--navy); }
+.banner span { flex: 1; min-width: 240px; }
+.runbook { display: grid; gap: 12px; }
+pre.code.block { margin: 10px 0 0; padding: 10px 12px; overflow: auto; white-space: pre; background: var(--bg); border: 1px solid var(--line); border-radius: 7px; font: 12px/1.6 var(--font-mono), ui-monospace, monospace; }
+
+/* so sánh mô hình */
+.toolbar.wrap { margin-bottom: 8px; }
+.cmp-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-top: 10px; }
+.cmp-card { display: grid; gap: 8px; align-content: start; padding: 12px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
+.cmp-card.ours { border-color: var(--navy); box-shadow: inset 0 3px 0 var(--navy); }
+.cmp-head strong { display: block; font-size: 14px; }
+.cmp-head small { color: var(--muted); font-size: 11.5px; }
+.cmp-num { font-size: 22px; font-weight: 650; font-variant-numeric: tabular-nums; }
+.cmp-num small { display: block; font-size: 11.5px; font-weight: 400; color: var(--faint); }
+.cmp-card .kv { grid-template-columns: 1fr; }
+.table.static tbody tr { cursor: default; }
+.table tr.ours td { background: var(--tint); }
+.table td.strong { font-weight: 700; color: var(--navy); }
+
+@media (max-width: 900px) {
+  .gate-grid, .cmp-grid { grid-template-columns: 1fr; }
+}
+@media print {
+  .side, .top, .banner, .page-head .toolbar { display: none !important; }
+  .app { display: block; }
+  .panel { break-inside: avoid; border-color: #999; }
+}
+/* cho phép khối con của lưới co lại, bảng rộng thì cuộn ngang trong khung thay vì đẩy cả cột */
+.split > *, .detail > *, .grid-2 > * { min-width: 0; }
+.scroll + .kv, .scroll + .list { margin-top: 12px; }
+.insight { margin-top: 10px; padding: 10px 12px; border-left: 3px solid var(--navy); background: var(--tint); border-radius: 0 7px 7px 0; }
+.detail .cmp-grid { grid-template-columns: minmax(0, 1fr); }
+.cmp-card .kv div { grid-template-columns: 96px minmax(0, 1fr); }
+.cmp-card .chip { justify-self: start; }

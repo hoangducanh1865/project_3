@@ -1,0 +1,89 @@
+{
+ "updated": "27/11/2026",
+ "sections": [
+  {
+   "id": "nhan-biet",
+   "title": "1. Nhận biết hệ thống gián đoạn",
+   "who": "Chuyên viên trực (L1)",
+   "steps": [
+    "Dấu hiệu: thanh trạng thái báo mất kết nối, luồng không cập nhật quá 3 phút, hoặc không mở được trang.",
+    "Xác định phần nào gián đoạn: (a) chỉ trang web; (b) bộ phát hiện (không còn cảnh báo mới ở mọi kênh); (c) điểm thu lưu lượng (cổng mirror, cảm biến mạng).",
+    "Báo trưởng ca (L2) qua điện thoại hoặc nhóm chat dự phòng, ghi thời điểm bắt đầu gián đoạn.",
+    "Từ lúc này mọi quyết định ghi vào biểu mẫu giấy: thời điểm, nguồn, đích, họ tấn công, mức, hành động, người làm."
+   ]
+  },
+  {
+   "id": "web-sap",
+   "title": "2. Trang web gián đoạn, bộ phát hiện vẫn chạy",
+   "who": "L1, báo L2",
+   "steps": [
+    "Theo dõi cảnh báo từ M3 qua Telegram; kênh này gửi thẳng từ bộ phát hiện, không đi qua trang web.",
+    "M2: ghi nhận, chưa xử lý; luật giới hạn tốc độ có thời hạn vẫn tự hết hạn.",
+    "M3: L1 chặn nguồn có thời hạn tại gateway bằng lệnh ở mục 5, ghi vào biểu mẫu.",
+    "M4: gọi L2. Không tự cô lập thiết bị khi chưa có L2 đồng ý.",
+    "Trang đã mở trước đó vẫn xem được bản lưu trên trình duyệt, kể cả sổ tay này; số liệu trong bản lưu là cũ."
+   ]
+  },
+  {
+   "id": "phat-hien-sap",
+   "title": "3. Bộ phát hiện gián đoạn",
+   "who": "L2 quyết định, L1 thực hiện",
+   "steps": [
+    "Chuyển sang phòng thủ tĩnh: bật bộ luật dự phòng đã cài sẵn ở gateway (giới hạn tốc độ SYN, UDP, ICMP; chặn Telnet và SSH từ máy ngoài danh mục tài sản; chỉ cho máy đã đăng ký kết nối MQTT).",
+    "Giữ chế độ chặn khi lỗi (fail-closed) cho hướng Internet vào; giữ chế độ cho qua có giám sát (fail-open) cho lưu lượng OT nội bộ, để không làm dừng thiết bị đo và điều khiển.",
+    "Tăng tần suất xem log gateway và máy chủ MQTT, mỗi 15 phút một lần.",
+    "Không cô lập hay tắt thiết bị hạ tầng (router, switch, máy chủ MQTT, edge) trong lúc mất giám sát."
+   ]
+  },
+  {
+   "id": "nguyen-tac",
+   "title": "4. Nguyên tắc để không phụ thuộc vào hệ thống",
+   "who": "Trưởng ca (L2)",
+   "steps": [
+    "Mọi hành động tự động đều có thời hạn: khi hệ thống gián đoạn, luật tự hết hạn, không để lại chặn vĩnh viễn.",
+    "Bộ luật dự phòng và sổ tay này được cài sẵn, in sẵn; kiểm thử lại mỗi khi đổi cấu hình mạng.",
+    "Kênh báo động độc lập với trang web (Telegram, điện thoại); danh bạ trực ca in sẵn.",
+    "Diễn tập mất hệ thống định kỳ: tắt trang web và bộ phát hiện trong ca diễn tập, kiểm tra các bước ở mục 2 và 3.",
+    "Các nguyên tắc trên là đề xuất của đề tài, chưa thử nghiệm ở mạng thật."
+   ]
+  },
+  {
+   "id": "thao-tac",
+   "title": "5. Thao tác thủ công theo nhóm tấn công",
+   "who": "L1 (M3), L2 (M4)",
+   "steps": [
+    "Impact (ngập lụt SYN, UDP, ICMP, MQTT): giới hạn tốc độ theo nguồn, có thời hạn.",
+    "Discovery (quét): đưa IP nguồn vào danh sách chặn có thời hạn 30 phút.",
+    "Credential Access (dò mật khẩu, giả mạo thiết bị, ARP giả mạo): chặn nguồn có thời hạn; đổi mật khẩu thiết bị bị nhắm; ghim bảng ARP của gateway; bật xác thực và ACL ở máy chủ MQTT.",
+    "Initial Access (tấn công web): chặn nguồn có thời hạn, xem log máy chủ web.",
+    "Gỡ luật ngay khi xác minh là báo nhầm."
+   ],
+   "cmds": [
+    "# tạo danh sách chặn có thời hạn (giây)",
+    "ipset create chan_tam hash:ip timeout 1800",
+    "iptables -I FORWARD -m set --match-set chan_tam src -j DROP",
+    "ipset add chan_tam <IP_NGUON>            # chặn 30 phút",
+    "ipset del chan_tam <IP_NGUON>            # gỡ khi báo nhầm",
+    "# giới hạn SYN mới theo nguồn",
+    "iptables -I FORWARD -p tcp --syn -m hashlimit --hashlimit-name syn --hashlimit-mode srcip --hashlimit-above 50/sec -j DROP",
+    "# ghim ARP của thiết bị quan trọng trên gateway",
+    "ip neigh replace <IP_THIET_BI> lladdr <MAC_DUNG> nud permanent dev <CONG>",
+    "# mosquitto.conf: không cho kết nối ẩn danh, phân quyền chủ đề",
+    "allow_anonymous false",
+    "password_file /etc/mosquitto/passwd",
+    "acl_file /etc/mosquitto/acl"
+   ]
+  },
+  {
+   "id": "khoi-phuc",
+   "title": "6. Khôi phục sau gián đoạn",
+   "who": "Trưởng ca (L2)",
+   "steps": [
+    "Đối soát log gateway trong thời gian gián đoạn với cảnh báo mà bộ phát hiện ghi lại sau khi chạy lại.",
+    "Nhập các quyết định trong biểu mẫu giấy vào hệ thống để giữ lịch sử.",
+    "Gỡ bộ luật dự phòng nếu không còn cần; kiểm tra danh sách chặn tạm đã hết hạn.",
+    "Ghi lại nguyên nhân gián đoạn và thời gian khôi phục."
+   ]
+  }
+ ]
+}

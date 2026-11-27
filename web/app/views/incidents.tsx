@@ -1,50 +1,81 @@
 "use client";
 
-import { Bot, CheckCircle2, FileSearch, Search, ShieldQuestion } from "lucide-react";
-import { useMemo, useState } from "react";
+import { ArrowUpRight, Bot, CheckCircle2, FileSearch, Search, ShieldQuestion, XCircle } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
 import type { Ctx } from "../ctx";
 import type { Incident } from "../lib";
-import { attackUrl, big, canDecide, d3fendByName, hm, num, planFor, PROTO, TACTIC, TIER, utc } from "../lib";
-import { Chip, Ext, KV, LevelBadge, Panel, Segmented } from "../ui";
+import { attackUrl, big, byPriority, canDecide, d3fendByName, hm, left, num, planFor, PROTO, TACTIC, TIER, utc } from "../lib";
+import { Chip, Ext, KV, LevelBadge, Panel, PrioBadge, Segmented } from "../ui";
 
-type Filter = "pending" | "open" | "all";
+type Scope = "l1" | "l2" | "all";
+const TABS: Record<Scope, [string, string][]> = {
+  l1: [["todo", "Cần xử lý"], ["l2", "Thuộc L2"], ["done", "Đã xử lý"]],
+  l2: [["approve", "Chờ L2 duyệt"], ["ai", "AI đã tự làm"], ["overdue", "L1 quá hạn"], ["done", "Đã xử lý"]],
+  all: [["open", "Đang mở"], ["pending", "Chờ duyệt"], ["all", "Tất cả"]],
+};
+const HEAD: Record<Scope, [string, string]> = {
+  l1: ["Hàng đợi L1", "Sự cố mức M2, M3 do chuyên viên trực duyệt, xếp theo ưu tiên P1 đến P4. M4 và sự cố đã chuyển lên thuộc trưởng ca."],
+  l2: ["Bàn trưởng ca", "Duyệt M4 và sự cố L1 chuyển lên, rà soát hành động AI tự làm khi hết giờ chờ, theo dõi sự cố L1 quá hạn."],
+  all: ["Tất cả sự cố", "Một sự cố mở khi một cặp nguồn, đích có từ 5 cảnh báo trong 5 phút và tỉ lệ cảnh báo từ 30%."],
+};
 
-export default function Incidents({ ctx }: { ctx: Ctx }) {
-  const [filter, setFilter] = useState<Filter>("open");
+export default function Incidents({ ctx, scope }: { ctx: Ctx; scope: Scope }) {
+  const [tab, setTab] = useState(TABS[scope][0][0]);
   const [q, setQ] = useState("");
-  const list = useMemo(() => ctx.incidents.filter((i) => {
-    if (filter === "open" && i.status !== "open") return false;
-    if (filter === "pending" && !ctx.stateOf(i).pending) return false;
-    const text = `${i.src} ${i.dst} ${ctx.nameOf(i.src)} ${ctx.nameOf(i.dst)} ${ctx.famName(i.family)} ${i.level}`.toLowerCase();
-    return !q || text.includes(q.toLowerCase());
-  }), [ctx, filter, q]);
+  useEffect(() => setTab(TABS[scope][0][0]), [scope]);
+  const inTab = useMemo(() => (t: string, i: Incident) => {
+    const st = ctx.stateOf(i), d = ctx.decisions[i.id], pr = ctx.prio(i);
+    switch (t) {
+      case "todo": return st.pending && st.owner === "l1";
+      case "l2": return st.owner === "l2";
+      case "done": return !!d && d.decision !== "escalated";
+      case "approve": return st.pending && st.owner === "l2";
+      case "ai": return st.by === "Trợ lý AI" && !d;
+      case "overdue": return st.pending && st.owner === "l1" && !!pr && pr.due < ctx.now;
+      case "open": return i.status === "open";
+      case "pending": return st.pending;
+      default: return true;
+    }
+  }, [ctx]);
+  const list = useMemo(() => {
+    const l = ctx.incidents.filter((i) => {
+      if (!inTab(tab, i)) return false;
+      const text = `${i.src} ${i.dst} ${ctx.nameOf(i.src)} ${ctx.nameOf(i.dst)} ${ctx.famName(i.family)} ${i.level}`.toLowerCase();
+      return !q || text.includes(q.toLowerCase());
+    });
+    return scope !== "all" && ctx.policy ? [...l].sort(byPriority(ctx.policy, ctx.roleOf)) : l;
+  }, [ctx, tab, q, scope, inTab]);
+  const counts = Object.fromEntries(TABS[scope].map(([k]) => [k, ctx.incidents.filter((i) => inTab(k, i)).length]));
+  // sự cố vừa chọn (ví dụ vừa phát động diễn tập) nằm ở thẻ khác thì chuyển sang thẻ đó
+  useEffect(() => {
+    const cur = ctx.incidents.find((i) => i.id === ctx.selected);
+    if (cur && !inTab(tab, cur)) { const t = TABS[scope].find(([k]) => inTab(k, cur)); if (t) setTab(t[0]); }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ctx.selected]);
   const current = ctx.incidents.find((i) => i.id === ctx.selected) ?? null;
-  const counts = {
-    pending: ctx.incidents.filter((i) => ctx.stateOf(i).pending).length,
-    open: ctx.incidents.filter((i) => i.status === "open").length, all: ctx.incidents.length,
-  };
+  const [title, sub] = HEAD[scope];
   return (
     <>
       <div className="page-head">
-        <div><h1>Sự cố</h1><p>Một sự cố mở khi một cặp nguồn, đích có từ 5 cảnh báo trong 5 phút và tỉ lệ cảnh báo từ 30%.</p></div>
+        <div><h1>{title}</h1><p>{sub}</p></div>
       </div>
       <div className="split">
         <Panel flush title="Hàng đợi" actions={
           <div className="toolbar">
             <label className="search"><Search size={14} aria-hidden="true" />
               <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="IP, thiết bị, họ tấn công" /></label>
-            <Segmented value={filter} onChange={setFilter}
-              options={[["pending", "Chờ duyệt", counts.pending], ["open", "Đang mở", counts.open], ["all", "Tất cả", counts.all]]} />
+            <Segmented value={tab} onChange={setTab} options={TABS[scope].map(([k, l]) => [k, l, counts[k]])} />
           </div>}>
           <div className="scroll tall">
             <table className="table">
-              <thead><tr><th>Mức</th><th>Mở lúc</th><th>Nguồn</th><th>Đích</th><th>Phân loại</th><th className="r">Cảnh báo</th><th>Xử lý</th></tr></thead>
+              <thead><tr>{scope !== "all" && <th>Ưu tiên</th>}<th>Mức</th><th>Mở lúc</th><th>Nguồn</th><th>Đích</th><th>Phân loại</th><th className="r">Cảnh báo</th><th>Xử lý</th></tr></thead>
               <tbody>
-                {list.map((i) => {
-                  const st = ctx.stateOf(i);
+                {list.slice(0, 300).map((i) => {
+                  const st = ctx.stateOf(i), pr = ctx.prio(i);
                   return (
                     <tr key={i.id} tabIndex={0} aria-selected={i.id === ctx.selected} onClick={() => ctx.setSelected(i.id)}
                       onKeyDown={(e) => { if (e.key === "Enter") ctx.setSelected(i.id); }}>
+                      {scope !== "all" && <td>{pr && <PrioBadge p={pr.p} />}{pr && st.pending && <small className={pr.due < ctx.now ? "wait" : ""}>{left(pr.due, ctx.now)}</small>}</td>}
                       <td><LevelBadge level={i.level} /></td>
                       <td className="mono">{hm(i.opened)}</td>
                       <td><span className="mono">{i.src}</span><small>{ctx.nameOf(i.src)}</small></td>
@@ -58,6 +89,7 @@ export default function Incidents({ ctx }: { ctx: Ctx }) {
               </tbody>
             </table>
             {list.length === 0 && <p className="empty">Không có sự cố trong mục này.</p>}
+            {list.length > 300 && <p className="fine pad">Hiện 300 sự cố ưu tiên cao nhất trên {list.length}.</p>}
           </div>
         </Panel>
         <div className="detail">{current ? <Detail ctx={ctx} inc={current} /> : <Panel><p className="empty">Chọn một sự cố để xem kế hoạch ứng phó và bằng chứng.</p></Panel>}</div>
@@ -66,12 +98,42 @@ export default function Incidents({ ctx }: { ctx: Ctx }) {
   );
 }
 
+/** Nút xử lý theo vai trò và trạng thái. L1 không được quyết định sự cố thuộc L2; L2 làm được mọi việc của L1. */
+function Actions({ ctx, inc }: { ctx: Ctx; inc: Incident }) {
+  const st = ctx.stateOf(inc), dec = ctx.decisions[inc.id];
+  const plan = ctx.policy ? planFor(ctx.policy, inc.level, ctx.roleOf(inc.dst)) : null;
+  const [ok, why] = ctx.policy ? canDecide(ctx.policy, inc.level, ctx.role) : [false, ""];
+  const lead = ctx.role === "lead";
+  if (dec && dec.decision !== "escalated")
+    return <div className="decide"><span className="muted">{st.text}, {st.by}</span>
+      {(lead || dec.by === ctx.role) && <button onClick={() => ctx.decide(inc.id, null)}>Hoàn tác</button>}</div>;
+  if (st.by === "Trợ lý AI")
+    return <div className="decide"><span className="muted">{st.text}</span>
+      {lead ? <><button className="primary" onClick={() => ctx.decide(inc.id, "approved")}><CheckCircle2 size={14} aria-hidden="true" />Giữ hành động</button>
+        <button onClick={() => ctx.decide(inc.id, "rejected")}>Gỡ hành động</button></>
+        : <span className="lock"><ShieldQuestion size={14} aria-hidden="true" />Trưởng ca rà soát</span>}</div>;
+  if (!st.pending || !plan?.approver || inc.status !== "open") return <div className="decide"><span className="muted">{st.text}</span></div>;
+  if (st.owner === "l2" && !lead)
+    return <div className="decide"><span className="wait">{st.text}</span>
+      <span className="lock"><ShieldQuestion size={14} aria-hidden="true" />Thuộc quyền trưởng ca (L2)</span></div>;
+  const can = ok || (dec?.decision === "escalated" && lead);
+  return (
+    <div className="decide">
+      <span className="wait">{st.text}</span>
+      {can ? <>
+        <button className="primary" onClick={() => ctx.decide(inc.id, "approved")}><CheckCircle2 size={14} aria-hidden="true" />Duyệt: {plan.actionName.toLowerCase()}</button>
+        <button onClick={() => ctx.decide(inc.id, "rejected")}>Từ chối</button>
+      </> : <span className="lock"><ShieldQuestion size={14} aria-hidden="true" />{why}</span>}
+      <button onClick={() => ctx.decide(inc.id, "false_positive")}><XCircle size={14} aria-hidden="true" />Báo nhầm</button>
+      {!lead && <button onClick={() => ctx.decide(inc.id, "escalated")}><ArrowUpRight size={14} aria-hidden="true" />Chuyển L2</button>}
+    </div>
+  );
+}
+
 function Detail({ ctx, inc }: { ctx: Ctx; inc: Incident }) {
   const fam = ctx.labels?.families[inc.family];
   const plan = ctx.policy ? planFor(ctx.policy, inc.level, ctx.roleOf(inc.dst)) : null;
-  const [ok, why] = ctx.policy ? canDecide(ctx.policy, inc.level, ctx.role) : [false, ""];
-  const st = ctx.stateOf(inc);
-  const dec = ctx.decisions[inc.id];
+  const pr = ctx.prio(inc);
   const truth = Object.keys(inc.truth ?? {});
   const d3name = (id: string) => {
     for (const groups of Object.values(fam?.d3fend ?? {})) for (const items of Object.values(groups)) {
@@ -86,6 +148,7 @@ function Detail({ ctx, inc }: { ctx: Ctx; inc: Incident }) {
           <p>{TIER[inc.tier]} · {TACTIC[inc.tactic] ?? inc.tactic}</p></div></div>
         {inc.sim && <p className="fine">Sự cố diễn tập: flow tấn công thật chưa dùng khi huấn luyện, điểm do HC-CLOSR chấm sẵn; bạn phát động từ trang Diễn tập tấn công.</p>}
         <KV rows={[
+          ["Ưu tiên", pr ? <span key="p"><PrioBadge p={pr.p} /> {pr.why.join("; ")}. Xử lý trong {pr.sla} phút{ctx.stateOf(inc).pending ? `, ${left(pr.due, ctx.now)}` : ""}</span> : "–"],
           ["Kết nối", <span key="k"><span className="mono">{inc.src}</span> {ctx.nameOf(inc.src)} → <span className="mono">{inc.dst}</span> {ctx.nameOf(inc.dst)}</span>],
           ["Thời gian", `${hm(inc.opened)} đến ${hm(inc.last)}${inc.status === "closed" ? ", đã đóng" : ""}`],
           ["Cảnh báo", `${inc.alerts} trên ${inc.flows} flow`],
@@ -108,13 +171,7 @@ function Detail({ ctx, inc }: { ctx: Ctx; inc: Incident }) {
         <div className="chips">{inc.d3fend_now.map((m) => <Ext key={m} href={d3fendByName(m)}><Chip>{m}</Chip></Ext>)}</div>
         {inc.d3fend_later.length > 0 && <><h4>Củng cố sau</h4>
           <div className="chips">{inc.d3fend_later.map((m) => <Ext key={m} href={d3fendByName(m)}><Chip tone="muted">{m}</Chip></Ext>)}</div></>}
-        <div className="decide">
-          <span className={st.pending ? "wait" : "muted"}>{dec ? `${st.text}, ${st.by}` : st.text}</span>
-          {dec ? <button onClick={() => ctx.decide(inc.id, null)}>Hoàn tác</button> : plan?.approver && inc.status === "open" && (
-            ok ? <><button className="primary" onClick={() => ctx.decide(inc.id, "approved")}><CheckCircle2 size={14} aria-hidden="true" />Duyệt</button>
-              <button onClick={() => ctx.decide(inc.id, "rejected")}>Từ chối</button></>
-              : <span className="lock"><ShieldQuestion size={14} aria-hidden="true" />{why}. Đổi vai trò ở góc trên.</span>)}
-        </div>
+        <Actions ctx={ctx} inc={inc} />
       </Panel>
 
       {fam?.ai && (

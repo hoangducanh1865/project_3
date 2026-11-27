@@ -54,3 +54,38 @@ def authorize(actor, level, target_role=None, waited_min=0.0, approved=False):
     need = lv["approver"] or lv["executor"]
     ok = rank[actor] >= rank[need]
     return ok, ("đủ quyền" if ok else f"cần {p['roles'][need]['name']}")
+
+
+MULTICAST = ("224.", "239.", "255.")
+
+
+def is_group_address(ip):
+    return str(ip).startswith(MULTICAST) or str(ip).endswith(".255")
+
+
+def priority(inc, role_of):
+    """Bậc ưu tiên P1 (khẩn nhất) đến P4 của một sự cố và các lý do. role_of: IP -> vai trò, None nếu ngoài danh mục.
+
+    Cùng quy tắc với priorityOf trong web/app/lib.ts.
+    """
+    q = load()["priority"]
+    dst_role, src_role = role_of(inc["dst"]), role_of(inc["src"])
+    c = q["asset"].get(dst_role, q["asset"]["default"])
+    p = q["matrix"][inc["level"]][c - 1]
+    why = [f"{inc['level']}, máy đích mức quan trọng {c}"]
+    if src_role is None or src_role in q["not_inventory"]:
+        p -= 1
+        why.append("nguồn ngoài danh mục tài sản")
+    if q["raise_tier2"] and inc["tier"] == 2:
+        p -= 1
+        why.append("chiến thuật khớp ở cả hai mức")
+    if q["lower_multicast"] and is_group_address(inc["dst"]):
+        p += 1
+        why.append("đích là địa chỉ nhóm")
+    p = min(4, max(1, p))
+    return p, why
+
+
+def queue_key(inc, role_of):
+    """Khoá sắp xếp hàng đợi: bậc ưu tiên, rồi R cao, nhiều cảnh báo, mở sớm."""
+    return (priority(inc, role_of)[0], -inc["R"], -inc["alerts"], inc["opened"])
