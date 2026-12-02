@@ -70,13 +70,17 @@ def load(roots):
             r = json.load(open(p))
             m = r["model"] + ("_rt" if r.get("calib_train") else "")
             key = (r["dataset"], r["protocol"], r.get("heldout"), r.get("target"), m, r["seed"])
-            if key in seen:
-                continue
-            seen.add(key)
-            r["m"] = m
-            out.append(r)
-            for n, cal in (r.get("ft") or {}).items():   # mỗi mức tinh chỉnh là một dòng riêng, cùng mô hình gốc
+            if key not in seen:
+                seen.add(key)
+                r["m"] = m
+                out.append(r)
+            # mỗi mức tinh chỉnh là một dòng riêng, khoá riêng: lần chạy gốc trùng với lần chạy cũ vẫn được tách
+            for n, cal in (r.get("ft") or {}).items():
                 mf = f"{m}_ft{n}"
+                kf = key[:4] + (mf, r["seed"])
+                if kf in seen:
+                    continue
+                seen.add(kf)
                 if mf not in NAMES:
                     NAMES[mf] = f"{NAMES[r['model']]}, tinh chỉnh encoder {n} bước"
                     ORDER.append(mf)
