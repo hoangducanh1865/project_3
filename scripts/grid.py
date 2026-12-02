@@ -3,6 +3,7 @@
 Dùng: python scripts/grid.py [model ...] > runs.txt && python scripts/run_queue.py runs.txt 12 $OUT_ROOT
 DataSense: GRID=datasense SEEDS=0,1 python scripts/grid.py > runs.txt
 Tuần 9: GRID=w9 PART=ds|cross|edge python scripts/grid.py > runs.txt
+Tuần 10: GRID=w10 PART=ft python scripts/grid.py > runs.txt
 """
 import os
 import sys
@@ -56,7 +57,20 @@ def w9(part, seeds=(0, 1, 2)):
                     yield f"dataset=edge protocol.heldout={f} model={m} seed={s}"
 
 
+def w10(part, seeds=(0, 1, 2)):
+    """Tuần 10: tinh chỉnh encoder khi vào mạng mới; mỗi lần chạy thử nhiều mức trên cùng mô hình gốc."""
+    if part == "ft":
+        for s in seeds:
+            for src, tgt in PAIRS:
+                for m in ("hc_closr", "closr_knn"):
+                    yield (f"dataset={src} protocol=cross protocol.target={tgt} protocol.calib=0.1 "
+                           f"'protocol.calib_ft=[50,200,500]' model={m} seed={s}")
+
+
 def lines(models):
+    if os.environ.get("GRID") == "w10":
+        yield from w10(os.environ.get("PART", "ft"))
+        return
     if os.environ.get("GRID") == "w9":
         yield from w9(os.environ.get("PART", "ds"))
         return

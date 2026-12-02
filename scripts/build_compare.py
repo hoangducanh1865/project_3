@@ -62,7 +62,8 @@ def sd(x):
 
 
 def load(roots):
-    """-> danh sách result.json; mô hình huấn luyện lại có thêm hậu tố _rt. Bỏ lần chạy trùng (cùng tham số)."""
+    """-> danh sách result.json; mô hình huấn luyện lại có thêm hậu tố _rt, tinh chỉnh encoder n bước có hậu tố _ftn.
+    Bỏ lần chạy trùng (cùng tham số)."""
     seen, out = set(), []
     for root in roots:
         for p in glob.glob(f"{root}/**/result.json", recursive=True):
@@ -74,6 +75,12 @@ def load(roots):
             seen.add(key)
             r["m"] = m
             out.append(r)
+            for n, cal in (r.get("ft") or {}).items():   # mỗi mức tinh chỉnh là một dòng riêng, cùng mô hình gốc
+                mf = f"{m}_ft{n}"
+                if mf not in NAMES:
+                    NAMES[mf] = f"{NAMES[r['model']]}, tinh chỉnh encoder {n} bước"
+                    ORDER.append(mf)
+                out.append({**{k: v for k, v in r.items() if not k.startswith("cal_") and k != "ft"}, **cal, "m": mf})
     return out
 
 
@@ -139,7 +146,7 @@ def cross_tables(R, src, tgt):
             f = [r[f"{pre}atk_fpr_thr"] for r in rs if f"{pre}atk_fpr_thr" in r]
             return {"model": m, "name": NAMES[m], "auroc": mean(a), "tpr": mean(t), "fpr": mean(f), "sd_auroc": sd(a),
                     "sd_tpr": sd(t), "n": len(a)} if a else None
-        if not m.endswith("_rt") and row(""):
+        if not m.endswith("_rt") and "_ft" not in m and row(""):
             zero.append(row(""))
         if row("cal_"):
             cal.append(row("cal_"))
@@ -210,7 +217,7 @@ def main(a):
             print(k, z["model"], round(z["auroc"], 3), round(z["tpr"], 3), round(z["fpr"], 3), "| cal",
                   *(round(c.get(x, 0) or 0, 3) for x in ("auroc", "tpr", "fpr")))
         for c in v["cal"]:
-            if c["model"].endswith("_rt"):
+            if c["model"].endswith("_rt") or "_ft" in c["model"]:
                 print(k, c["model"], "| cal", round(c["auroc"], 3), round(c["tpr"], 3), round(c["fpr"], 3))
     for w in full["datasense"]["wilcoxon"]:
         print(w["a"], "vs", w["b"], w["metric"], w["win"], w["loss"], round(w["p"], 3))

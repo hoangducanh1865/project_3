@@ -20,6 +20,15 @@ def sh(cmd, **kw):
     return subprocess.run(cmd, shell=True, check=True, **kw)
 
 
+# ds_rest: chạy tiếp phần ds còn thiếu. Kết quả cũ (kernel project3-w9-ds gắn qua kernel_sources) chép vào thư mục
+# kết quả; run_queue bỏ qua lần chạy đã có result.json vì thư mục lần chạy đặt theo mã băm của dòng tham số.
+if PART == "ds_rest":
+    for p in glob.glob("/kaggle/input/**/out/jobs/*/result.json", recursive=True):
+        d = f"{W}/out/jobs/{os.path.basename(os.path.dirname(p))}"
+        os.makedirs(d, exist_ok=True)
+        subprocess.run(["cp", p, d], check=True)
+    print("đã có", len(glob.glob(f"{W}/out/jobs/*/result.json")), "lần chạy", flush=True)
+    PART = "ds"
 sh(f"git clone -q https://github.com/hoangducanh1865/project_3 {W}/project_3 && git -C {W}/project_3 checkout -q {COMMIT}")
 os.chdir(f"{W}/project_3")
 sh("pip install -q hydra-core")

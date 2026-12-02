@@ -4,6 +4,7 @@ scorer(X) -> (điểm OOD, nhãn dự đoán hoặc None). Điểm cao hơn là 
 scorer.attack(X) -> điểm tấn công, so flow với lưu lượng bình thường.
 scorer.tactic(X) -> chiến thuật tấn công dự đoán của từng flow, không có với mô hình chỉ học lưu lượng bình thường.
 """
+import copy
 import math
 
 import numpy as np
@@ -132,11 +133,16 @@ def build_raw_knn(cfg, sp, dev):
 
 
 # ---------------------------------------------------------------- CLOSR
-def _train_contrastive(model, crit, sp, m, dev):
-    X, y = tensor(sp["X_tr"], dev), tensor(sp["y_tr"], dev)
-    cnt = torch.bincount(y).float()
-    w = (1.0 / cnt)[y]  # lấy mẫu cân bằng theo lớp
-    steps = m.epochs * m.steps_per_epoch
+def _train_contrastive(model, crit, sp, m, dev, steps=None, X=None, y=None, w=None):
+    """Huấn luyện tương phản; mặc định trên sp["X_tr"] với lấy mẫu cân bằng theo lớp. X, y, w (trọng số lấy mẫu) và
+    steps dùng khi tinh chỉnh encoder ở mạng mới (_adapter)."""
+    X = tensor(sp["X_tr"] if X is None else X, dev)
+    y = tensor(sp["y_tr"] if y is None else y, dev)
+    if w is None:
+        w = (1.0 / torch.bincount(y).float())[y]  # lấy mẫu cân bằng theo lớp
+    else:
+        w = torch.as_tensor(w, dtype=torch.float32, device=dev)
+    steps = steps or m.epochs * m.steps_per_epoch
     warm = max(1, int(0.1 * steps))
     opt = torch.optim.AdamW(model.parameters(), lr=m.lr, weight_decay=m.weight_decay)
     model.train()
@@ -150,6 +156,39 @@ def _train_contrastive(model, crit, sp, m, dev):
         if (t + 1) % max(1, steps // 10) == 0:
             print(f"  bước {t + 1}/{steps} loss={loss.item():.4f}", flush=True)
     model.eval()
+
+
+def _adapter(model, crit, det, sp, m, dev, refit):
+    """Thích nghi với mạng mới có cập nhật encoder, chỉ dùng flow bình thường của mạng mới (không nhãn tấn công).
+
+    adapt(A, B, steps): tinh chỉnh encoder thêm `steps` bước trên dữ liệu huấn luyện của mạng nguồn (phát lại, giữ các
+    lớp tấn công đã học) cộng flow khởi động A gán nhãn bình thường; A chiếm tỉ lệ m.ft_share mỗi lô. Sau đó tính lại tâm,
+    chỉ mục KNN và chuẩn hoá từ mạng nguồn (refit), rồi hiệu chỉnh như det.calibrate: thêm A vào chỉ mục benign, ngưỡng
+    và phân phối tham chiếu của điểm F theo B. Rẻ hơn huấn luyện lại từ đầu (đối chứng calib_train).
+    """
+    def adapt(A, B, steps):
+        y0 = sp["y_tr"]
+        w = 1.0 / np.bincount(y0)[y0]
+        share = float(m.get("ft_share", 0.25))
+        w = np.concatenate([w * (1 - share) / w.sum(), np.full(len(A), share / len(A))])
+        _train_contrastive(model, crit, sp, m, dev, steps=steps, X=np.concatenate([sp["X_tr"], A]),
+                           y=np.concatenate([y0, np.zeros(len(A), dtype=y0.dtype)]), w=w)
+        info = det.info
+        det.__dict__.update(refit().__dict__)
+        det.info = info
+        det.calibrate(A, B)
+
+    def snapshot():
+        """Lưu trọng số và trạng thái bộ phát hiện để thử nhiều mức tinh chỉnh trên cùng một mô hình gốc."""
+        return copy.deepcopy(model.state_dict()), copy.deepcopy({k: v for k, v in det.__dict__.items() if k != "model"})
+
+    def restore(snap):
+        model.load_state_dict(snap[0])
+        det.__dict__.update(copy.deepcopy(snap[1]))
+        model.eval()
+
+    adapt.snapshot, adapt.restore = snapshot, restore
+    return adapt
 
 
 def build_closr(cfg, sp, dev):
@@ -198,14 +237,17 @@ def build_closr_knn(cfg, sp, dev):
     K = len(sp["classes"])
     model = CLOSRMLP(d_in=sp["X_tr"].shape[1], n_classes=K, d_out=m.d_out, neurons=list(m.neurons),
                      dropout=m.dropout, residual=False).to(dev)
-    _train_contrastive(model, CLOSRLoss(m=m.margin, squared=True, n_classes=K), sp, m, dev)
-    det = HCDetector.fit(model, sp, None, K, 0, m, cfg.seed, dev)
+    crit = CLOSRLoss(m=m.margin, squared=True, n_classes=K)
+    _train_contrastive(model, crit, sp, m, dev)
+    refit = lambda: HCDetector.fit(model, sp, None, K, 0, m, cfg.seed, dev)
+    det = refit()
 
     def scorer(Xn):
         r = det.raw(Xn)
         return det.unified(r, "fam"), r["fam"][2]
     scorer.attack = det.attack
     scorer.calibrate = det.calibrate
+    scorer.adapt = _adapter(model, crit, det, sp, m, dev, refit)
     scorer.tactic = lambda Xn: _nearest_tactic(det.similarity(Xn), sp["classes"], cfg.dataset.tactics)
     return scorer
 
@@ -233,7 +275,8 @@ def build_hc_closr(cfg, sp, dev):
     crit = lambda x, y: fam_loss(x=x[:, :K], y=y) + m.tactic_weight * tac_loss(x=x[:, K:], y=f2t[y])
     _train_contrastive(model, crit, sp, m, dev)
 
-    det = HCDetector.fit(model, sp, f2t.cpu().numpy(), K, T, m, cfg.seed, dev)
+    refit = lambda: HCDetector.fit(model, sp, f2t.cpu().numpy(), K, T, m, cfg.seed, dev)
+    det = refit()
     det.info = {
         "arch": {"d_in": d_in, "n_heads": K + T, "d_out": m.d_out, "neurons": list(m.neurons), "dropout": m.dropout},
         "classes": [str(c) for c in sp["classes"]], "fam_tac": fam_tac, "tac_names": tac_names,
@@ -268,6 +311,7 @@ def build_hc_closr(cfg, sp, dev):
     scorer.detector = det
     scorer.attack = det.attack
     scorer.calibrate = det.calibrate
+    scorer.adapt = _adapter(model, crit, det, sp, m, dev, refit)
     scorer.tactic = lambda Xn: np.array(tac_names)[1 + det.similarity(Xn, 1)[:, 1:].argmax(1)]
     return scorer
 

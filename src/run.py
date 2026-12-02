@@ -64,15 +64,28 @@ def recall_by_class(a_ood, names, thr):
     return {c: float((a_ood[names == c] > thr).mean()) for c in np.unique(names)}
 
 
-def calibrated(scorer, sp, benign_te):
+def ft_steps(v):
+    """protocol.calib_ft: một số hoặc danh sách số bước tinh chỉnh encoder -> danh sách (rỗng: không tinh chỉnh)."""
+    if not v:
+        return []
+    return [int(x) for x in (str(v).split(",") if isinstance(v, (int, str)) else v)]
+
+
+def calibrated(scorer, sp, benign_te, n_ft=0):
     """Sau khi vào mạng mới: dùng flow khởi động (bình thường, không trùng phiên với phần kiểm thử) để hiệu chỉnh.
 
     Mô hình có bộ nhớ flow bình thường (scorer.calibrate: HC-CLOSR, CLOSR+KNN, KNN) thêm nửa A vào bộ nhớ, không huấn luyện
     lại. Mọi mô hình đặt lại ngưỡng theo nửa B. Mô hình không có bộ nhớ chỉ đổi ngưỡng nên AUROC không đổi.
+    n_ft > 0: mô hình có scorer.adapt tinh chỉnh thêm encoder n_ft bước trên A rồi hiệu chỉnh.
     """
     A, B = sp["X_warm_a"], sp["X_warm_b"]
     mode = "threshold"
-    if hasattr(scorer, "calibrate"):
+    if n_ft and hasattr(scorer, "adapt"):
+        t0 = time.time()
+        scorer.adapt(A, B, n_ft)
+        mode = f"finetune_{n_ft}"
+        log.info("tinh chỉnh encoder %d bước: %.0f giây", n_ft, time.time() - t0)
+    elif hasattr(scorer, "calibrate"):
         scorer.calibrate(A, B)
         mode = "memory"
     s_b, s_kn, s_ood = scorer(B)[0], scorer(sp["X_te"])[0], scorer(sp["X_ood"])[0]
@@ -106,7 +119,7 @@ def main(cfg):
         "dataset": cfg.dataset.name, "protocol": cfg.protocol.name, "heldout": cfg.protocol.get("heldout"),
         "target": cfg.protocol.get("target"), "align": cfg.protocol.get("align"),
         "model": cfg.model.name, "seed": cfg.seed, "device": str(dev), "log1p": bool(cfg.model.get("log1p")),
-        "calib_train": bool(cfg.protocol.get("calib_train")),
+        "calib_train": bool(cfg.protocol.get("calib_train")), "calib_ft": ft_steps(cfg.protocol.get("calib_ft")),
         "n_train": len(sp["X_tr"]), "n_known_test": len(sp["X_te"]), "n_ood": len(sp["X_ood"]),
         "known_classes": sp["classes"], "ood_classes": sp["ood_classes"], "dropped_features": dropped,
         "fit_seconds": round(fit_s, 1),
@@ -119,7 +132,14 @@ def main(cfg):
     a_thr = np.quantile(scorer.attack(benign_va), 0.95)
     res["atk_recall_by_class"] = recall_by_class(scorer.attack(sp["X_ood"]), sp["ood_names"], a_thr)
     if "X_warm_a" in sp:
+        steps = ft_steps(cfg.protocol.get("calib_ft"))
+        snap = scorer.adapt.snapshot() if steps and hasattr(scorer, "adapt") else None
         res.update(calibrated(scorer, sp, benign_te))
+        if snap is not None:    # mỗi mức tinh chỉnh bắt đầu lại từ cùng mô hình gốc, so sánh theo cặp được
+            res["ft"] = {}
+            for n in steps:
+                scorer.adapt.restore(snap)
+                res["ft"][str(n)] = calibrated(scorer, sp, benign_te, n)
     if hasattr(scorer, "tactic"):
         known = sorted({tactic_of(c, cfg.dataset.tactics) for c in sp["classes"]} - {"benign"})
         res["tactic_acc"] = tactic_accuracy(scorer.tactic(sp["X_ood"]), sp["ood_tactics"], known)
