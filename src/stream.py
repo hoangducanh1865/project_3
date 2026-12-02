@@ -9,9 +9,9 @@ from collections import Counter
 
 from .response import respond
 
-WINDOW = 5          # phút
-MIN_ALERTS = 5      # số cảnh báo tối thiểu trong cửa sổ
-MIN_RATE = 0.3      # tỉ lệ cảnh báo tối thiểu trên số flow của cặp
+WINDOW = 10         # phút (chọn lại tuần 10: scripts/eval_grouping.py)
+MIN_ALERTS = 10     # số cảnh báo tối thiểu trong cửa sổ
+MIN_RATE = 0.5      # tỉ lệ cảnh báo tối thiểu trên số flow của cặp
 CLOSE_AFTER = 10    # phút không còn cảnh báo thì đóng sự cố
 KEEP_INCIDENTS, KEEP_SERIES, KEEP_CAMPAIGNS = 300, 1440, 200
 NOTIFY_LEVELS = ("M3", "M4")    # chỉ báo ra ngoài web từ mức này
