@@ -226,7 +226,7 @@ function Detail({ ctx, inc }: { ctx: Ctx; inc: Incident }) {
           ["Kết nối", <span key="k"><button className="link mono" onClick={() => ctx.setDevice(inc.src)}>{inc.src}</button> {ctx.nameOf(inc.src)} → <button className="link mono" onClick={() => ctx.setDevice(inc.dst)}>{inc.dst}</button> {ctx.nameOf(inc.dst)}</span>],
           ["Thời gian", `${hm(inc.opened)} đến ${hm(inc.last)}${inc.status === "closed" ? ", đã đóng" : ""}`],
           ["Cảnh báo", `${inc.alerts} trên ${inc.flows} flow`],
-          ["ATT&CK", fam?.attack.length ? <span key="a">{fam.attack.map((t) => <Ext key={t.id} href={attackUrl(t.id)}>{t.id} {t.name}</Ext>)}</span> : "Không có kỹ thuật tương ứng"],
+          [inc.tier === 3 ? "ATT&CK (họ gần nhất)" : "ATT&CK", fam?.attack.length ? <span key="a">{fam.attack.map((t) => <Ext key={t.id} href={attackUrl(t.id)}>{t.id} {t.name}</Ext>)}</span> : "Không có kỹ thuật tương ứng"],
           ["Nhãn đối chiếu", truth.length ? truth.map(ctx.famName).join(", ") : "Bình thường: đây là báo nhầm"],
         ]} />
         <p className="fine">Nhãn đối chiếu là nhãn đã gán lại của các flow, chỉ để kiểm tra; mô hình không dùng.</p>
