@@ -113,6 +113,7 @@ def label_flows(df, meta, devices):
       mục tiêu hoặc họ thuộc loại quét rộng (WIDE). Chạm máy tấn công mà ngoài cửa sổ hoặc tới máy khác: bỏ.
     - Họ giả IP nguồn (SPOOFED): flow tới mục tiêu trong cửa sổ có IP nguồn không thuộc thiết bị đã biết, hoặc
       IP nguồn trùng IP đích, là tấn công.
+    - Mirai: flow từ máy bị nhiễm (bot, ghi trong tên tệp) dò telnet hoặc ngập lụt mục tiêu là mirai (mirai_bot_flows).
     - Còn lại là benign: lưu lượng nền của các thiết bị trong lúc tấn công diễn ra.
     """
     att = devices[devices.role == "attacker"]
@@ -137,7 +138,30 @@ def label_flows(df, meta, devices):
     if fam in SPOOFED:
         spoof = inwin & df.dst_ip.isin(tgt).to_numpy() & (~df.src_ip.isin(known) | (df.src_ip == df.dst_ip)).to_numpy()
         label[spoof & ~touch], rule[spoof & ~touch] = fam, "spoofed_source_to_target"
+    if fam == "mirai":
+        bot = mirai_bot_flows(df, meta.filename, tgt, devices, inwin) & ~touch & (label == "benign")
+        label[bot], rule[bot] = fam, "mirai_bot"
     return label, rule
+
+
+# Cổng mà các thiết bị bị nhiễm (edge1, mqtt-broker) dùng khi bình thường (đo trên tệp benign và nền của tệp tấn công khác):
+# ICMP (0), DNS, NTP, NetBIOS, MQTT, Elasticsearch, HTTP(S). Flow từ bot tới mục tiêu qua cổng khác là ngập lụt của Mirai.
+BOT_NORMAL_PORTS = (0, 53, 80, 123, 137, 443, 1883, 9200)
+MIRAI_SCAN_PORTS = (23, 2323)
+
+
+def mirai_bot_flows(df, filename, target_ips, devices, inwin):
+    """Tệp Mirai của DataSense ghi máy bị nhiễm (bot) sau dấu "--" trong tên tệp, ví dụ
+    attack_malware_mirai-syn-flood_ap--edge1,mqtt-broker: mục tiêu ap, bot edge1 và mqtt-broker. Bot không phải máy tấn
+    công nên quy tắc "chạm máy tấn công" bỏ sót lưu lượng của chúng (phát hiện ở tuần 10). Trong khung tấn công, flow từ
+    bot là mirai nếu tới cổng telnet 23, 2323 (dò để lây lan) hoặc tới mục tiêu qua cổng ngoài BOT_NORMAL_PORTS (ngập lụt).
+    -> mặt nạ flow."""
+    names = filename.split("--", 1)[1].split(",") if "--" in filename else []
+    bots = set(devices.loc[devices.device_name.isin(names), "ip"])
+    src_bot = df.src_ip.isin(bots).to_numpy()
+    scan = df.dst_port.isin(MIRAI_SCAN_PORTS).to_numpy()
+    flood = df.dst_ip.isin(target_ips).to_numpy() & ~df.dst_port.isin(BOT_NORMAL_PORTS).to_numpy()
+    return inwin & src_bot & (scan | flood)
 
 
 def process(job):
