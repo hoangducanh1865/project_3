@@ -133,6 +133,16 @@ def build_raw_knn(cfg, sp, dev):
 
 
 # ---------------------------------------------------------------- CLOSR
+def _loss_class(m):
+    """Hàm mất mát CLOSR [16]: mặc định bản tính gọn (src/fast_loss.py, cùng giá trị và gradient, nhanh hơn khoảng 29
+    lần trên T4); model.fast_loss=false dùng bản của mã gốc."""
+    if m.get("fast_loss", True):
+        from .fast_loss import FastCLOSRLoss
+        return FastCLOSRLoss
+    from losses.closr_loss import CLOSRLoss
+    return CLOSRLoss
+
+
 def _train_contrastive(model, crit, sp, m, dev, steps=None, X=None, y=None, w=None):
     """Huấn luyện tương phản; mặc định trên sp["X_tr"] với lấy mẫu cân bằng theo lớp. X, y, w (trọng số lấy mẫu) và
     steps dùng khi tinh chỉnh encoder ở mạng mới (_adapter)."""
@@ -193,7 +203,7 @@ def _adapter(model, crit, det, sp, m, dev, refit):
 
 def build_closr(cfg, sp, dev):
     use_closr_repo()
-    from losses.closr_loss import CLOSRLoss
+    CLOSRLoss = _loss_class(cfg.model)
     from model.model import CLOSRMLP
     m = cfg.model
     K = len(sp["classes"])
@@ -231,7 +241,7 @@ def build_closr(cfg, sp, dev):
 def build_closr_knn(cfg, sp, dev):
     """CLOSR + KNN, không có đầu chiến thuật: ablation của HC-CLOSR."""
     use_closr_repo()
-    from losses.closr_loss import CLOSRLoss
+    CLOSRLoss = _loss_class(cfg.model)
     from model.model import CLOSRMLP
     m = cfg.model
     K = len(sp["classes"])
@@ -256,7 +266,7 @@ def build_closr_knn(cfg, sp, dev):
 def build_hc_closr(cfg, sp, dev):
     """Encoder CLOSR [16] với hai nhóm đầu embedding: K đầu theo họ tấn công và T đầu theo chiến thuật."""
     use_closr_repo()
-    from losses.closr_loss import CLOSRLoss
+    CLOSRLoss = _loss_class(cfg.model)
     from model.model import CLOSRMLP
     from omegaconf import OmegaConf
     m = cfg.model

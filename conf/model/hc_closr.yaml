@@ -7,6 +7,7 @@ neurons: [1024, 1024, 1024]
 d_out: 64
 dropout: 0.1
 margin: 1.0
+fast_loss: true         # hàm mất mát tính gọn (src/fast_loss.py), cùng giá trị với mã gốc; false: dùng mã gốc
 lr: 1.0e-4
 weight_decay: 0.0403709
 batch_size: 4096
