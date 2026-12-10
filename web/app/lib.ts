@@ -188,6 +188,7 @@ export type Row = { model: string; name: string; auroc: number; tpr: number; fpr
 export type Compare = {
   generated: string; note: string;
   indomain: { title: string; rows: Row[]; wins?: { vs: string; metric: string; win: number; loss: number; p: number }[] };
+  indomain_edge?: { title: string; rows: Row[]; wins?: { vs: string; metric: string; win: number; loss: number; p: number }[] };
   cross: { title: string; target: string; zero: Row[]; cal: Row[]; families?: { family: string; seen: boolean; hc: number; xgb: number; closr: number }[] }[];
   ablation?: { step: string; model: string; ds: [number, number] | null; cross: [number, number] | null; cross_cal: [number, number] | null }[];
 };

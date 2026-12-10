@@ -66,7 +66,7 @@ export default function Overview({ ctx, live }: { ctx: Ctx; live: Live | null })
           <table className="table compact">
             <thead><tr><th>Thiết bị</th><th>Vai trò</th><th>Mức cao nhất</th><th className="r">Sự cố</th></tr></thead>
             <tbody>{targets.map(([ip, n]) => (
-              <tr key={ip} onClick={() => ctx.go("network")}><td><span className="mono">{ip}</span><small>{ctx.nameOf(ip)}</small></td>
+              <tr key={ip} onClick={() => ctx.setDevice(ip)}><td><span className="mono">{ip}</span><small>{ctx.nameOf(ip)}</small></td>
                 <td>{ctx.roleOf(ip) ?? "ngoài danh mục"}</td><td><LevelBadge level={maxLevel(ip)} /></td><td className="r mono">{n}</td></tr>))}
             </tbody>
           </table>
@@ -75,7 +75,7 @@ export default function Overview({ ctx, live }: { ctx: Ctx; live: Live | null })
       </div>
       <Panel title="Sơ đồ mạng" sub={`${edges.length} cặp nguồn–đích đang có sự cố mở; bấm một đường để mở sự cố`}>
         <Topology devices={devices} edges={edges} onPickEdge={(e) => ctx.goIncident(e.rep)}
-          onPickNode={() => ctx.go("network")} />
+          onPickNode={(ip) => ctx.setDevice(ip)} />
       </Panel>
     </>
   );

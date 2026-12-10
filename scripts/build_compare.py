@@ -18,7 +18,7 @@ NAMES = {"xgboost": "XGBoost", "iforest": "Isolation Forest", "raw_knn": "KNN tr
          "xgboost_rt": "XGBoost, huấn luyện lại", "hc_closr_rt": "HC-CLOSR, huấn luyện lại"}
 ORDER = list(NAMES)
 CHAIN = [("Mô hình gốc", "closr"), ("+ KNN tới benign, điểm F", "closr_knn"), ("+ đầu chiến thuật (HC-CLOSR)", "hc_closr"),
-         ("+ log1p đặc trưng", "hc_closr_log")]
+         ("+ log1p đặc trưng", "hc_closr_log"), ("HC-CLOSR, tinh chỉnh encoder 50 bước khi vào mạng mới", "hc_closr_ft50")]
 PAIRS = [("hc_closr", "xgboost"), ("hc_closr", "closr"), ("closr_knn", "closr"), ("hc_closr", "closr_knn"),
          ("hc_closr_log", "hc_closr"), ("hc_closr_log", "xgboost")]
 DATASENSE = ["host_discovery", "port_scan", "os_scan", "vuln_scan", "ssh_bruteforce", "telnet_bruteforce", "web_attack",
@@ -184,6 +184,11 @@ def main(a):
                         "wins": [{"vs": w["vs"], "metric": w["metric"], "win": w["win"], "loss": w["loss"], "p": w["p"]}
                                  for w in full["datasense"]["wilcoxon"] if w["a"] == "hc_closr" and w["b"] in ("xgboost", "closr")]},
            "cross": []}
+    if edge_rows:
+        web["indomain_edge"] = {"title": "Cùng mạng: Edge-IIoTset, họ tấn công chưa thấy khi huấn luyện",
+                                "rows": [r for r in edge_rows if r["model"] in ORDER],
+                                "wins": [{"vs": w["vs"], "metric": w["metric"], "win": w["win"], "loss": w["loss"], "p": w["p"]}
+                                         for w in full["edge"]["wilcoxon"] if w["a"] == "hc_closr" and w["b"] in ("xgboost", "closr")]}
     for src, tgt in (("datasense", "edge"), ("edge", "datasense")):
         zero, cal, fams, tiers = cross_tables(R, src, tgt)
         if not zero:
@@ -204,6 +209,8 @@ def main(a):
         d = next((r for r in ds_rows if r["model"] == m), None)
         z = next((r for r in c0.get("zero", []) if r["model"] == m), None)
         c = next((r for r in c0.get("cal", []) if r["model"] == m), None)
+        if m not in NAMES:
+            continue
         ab.append({"step": step, "model": NAMES[m], "ds": [d["auroc"], d["tpr"]] if d else None,
                    "cross": [z["auroc"], z["tpr"]] if z else None, "cross_cal": [c["auroc"], c["tpr"]] if c else None})
     web["ablation"] = ab

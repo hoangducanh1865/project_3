@@ -19,6 +19,7 @@ export type Ctx = {
   claims: Record<string, Claim>; claim: (ids: string[], on: boolean) => void;
   notes: Record<string, Note[]>; addNote: (id: string, text: string) => void;
   title: (i: Incident) => string; grouping: Grouping | null;
+  device: string | null; setDevice: (ip: string | null) => void;
 };
 export type Page = "l1" | "l2" | "overview" | "incidents" | "network" | "attack" | "compare" | "labels" | "policy"
   | "model" | "runbook";

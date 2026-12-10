@@ -17,13 +17,14 @@ import Model from "./views/model";
 import NetworkView from "./views/network";
 import Overview from "./views/overview";
 import Palette from "./views/palette";
+import DeviceDrawer from "./views/device";
 import PolicyView from "./views/policy";
 import RunbookView from "./views/runbook";
 
 type Nav = [Page, string, typeof LayoutDashboard];
 const COMMON: Nav[] = [
   ["overview", "Tổng quan", LayoutDashboard], ["network", "Mạng và nguồn dữ liệu", Network],
-  ["attack", "Diễn tập tấn công", Crosshair], ["compare", "So sánh mô hình", Scale], ["labels", "Nhãn và tri thức", BookOpen],
+  ["attack", "Diễn tập tấn công", Crosshair], ["compare", "Đánh giá mô hình", Scale], ["labels", "Nhãn và tri thức", BookOpen],
 ];
 const RUNBOOK: Nav = ["runbook", "Khi hệ thống gián đoạn", LifeBuoy];
 // Mỗi vai trò một bộ trang: L1 làm hàng đợi của mình, L2 duyệt và rà soát, chỉnh cấu hình.
@@ -51,6 +52,7 @@ export default function App() {
   const [notes, setNotes] = useStored<Record<string, Note[]>>("ghi-chu", {});
   const [now, setNow] = useState(() => Date.now() / 1000);
   const [palette, setPalette] = useState(false);
+  const [device, setDevice] = useState<string | null>(null);
   const nav = role === "lead" ? NAV.lead : NAV.analyst;
   const home: Page = role === "lead" ? "l2" : "l1";
 
@@ -118,7 +120,7 @@ export default function App() {
         return { text: `AI đã ${pl.actionName.toLowerCase()} ${pl.ttl} phút, chờ L2 rà soát`, pending: false, by: "Trợ lý AI", owner: "l2" };
       return { text: `Chờ ${pl.approverRole === "lead" ? "L2" : "L1"} duyệt`, pending: true, owner: toLead ? "l2" : "l1" };
     },
-    claims, notes, grouping: live?.grouping ?? null,
+    claims, notes, grouping: live?.grouping ?? null, device, setDevice,
     claim: (ids, on) => {
       const next = { ...claims };
       for (const id of ids) { if (on) next[id] = { by: role, at: Date.now() / 1000 }; else delete next[id]; }
@@ -175,13 +177,14 @@ export default function App() {
           {page === "overview" && <Overview ctx={ctx} live={livePlus} />}
           {page === "network" && <NetworkView ctx={ctx} />}
           {page === "attack" && <AttackConsole ctx={ctx} />}
-          {page === "compare" && <CompareView ctx={ctx} />}
+          {page === "compare" && <CompareView ctx={ctx} live={livePlus} />}
           {page === "labels" && <LabelsView ctx={ctx} />}
           {page === "policy" && <PolicyView ctx={ctx} />}
           {page === "model" && <Model card={card} />}
           {page === "runbook" && <RunbookView ctx={ctx} />}
         </main>
         <Palette ctx={ctx} pages={nav.map(([k, l]) => [k, l])} open={palette} setOpen={setPalette} />
+        <DeviceDrawer ctx={ctx} />
       </div>
     </div>
   );

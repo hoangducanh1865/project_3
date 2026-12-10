@@ -2,9 +2,9 @@
 
 import { useMemo, useState } from "react";
 import type { Ctx } from "../ctx";
-import type { AttackScenario, Row, Verdict } from "../lib";
+import type { AttackScenario, Live, Row, Verdict } from "../lib";
 import { num, pct } from "../lib";
-import { Chip, LevelBadge, Panel } from "../ui";
+import { Chip, LevelBadge, Panel, Stat } from "../ui";
 
 const MODELS: ["xgboost" | "closr" | "hc_closr", string, string][] = [
   ["xgboost", "XGBoost", "Phân loại có giám sát, chỉ biết các họ đã học"],
@@ -97,7 +97,7 @@ function Table({ rows, cal }: { rows: Row[]; cal?: Row[] }) {
   );
 }
 
-export default function CompareView({ ctx }: { ctx: Ctx }) {
+export default function CompareView({ ctx, live }: { ctx: Ctx; live: Live | null }) {
   const sc = useMemo(() => (ctx.attacks?.scenarios ?? []).filter((s) => s.compare), [ctx.attacks]);
   // kịch bản tiêu biểu: họ bị giấu trước, rồi họ mà HC-CLOSR và XGBoost chênh nhau nhiều nhất
   const order = useMemo(() => [...sc].sort((a, b) => Number(a.known) - Number(b.known)
@@ -108,9 +108,20 @@ export default function CompareView({ ctx }: { ctx: Ctx }) {
   return (
     <>
       <div className="page-head">
-        <div><h1>So sánh mô hình</h1>
-          <p>Mô hình gốc CLOSR [16], XGBoost và HC-CLOSR trên cùng dữ liệu, cùng cách chia theo tệp PCAP, cùng ngưỡng phân vị 95 trên lưu lượng bình thường của tập val.</p></div>
+        <div><h1>Đánh giá mô hình</h1>
+          <p>Bằng chứng cho các nhận định về mô hình: cùng dữ liệu, cùng cách chia theo tệp PCAP, cùng ngưỡng phân vị 95 trên lưu lượng bình thường của tập val, 3 seed, kiểm định Wilcoxon.</p></div>
       </div>
+      {live && (
+        <Panel title="Trên luồng giám sát 24 giờ" sub="Đối chiếu với nhãn đã gán lại của flow; chỉ dùng để đánh giá, hệ thống thật không có nhãn này">
+          <section className="stats">
+            <Stat label="Sự cố báo nhầm" value={pct(live.summary.false_24h / Math.max(1, live.summary.incidents_24h))}
+              hint={`${live.summary.false_24h}/${live.summary.incidents_24h} sự cố từ đầu vòng phát lại`} />
+            <Stat label="Chiến dịch phát hiện" value={`${live.summary.campaigns_found}/${live.summary.campaigns_done}`} hint="chiến dịch đã kết thúc" />
+            <Stat label="Thời gian phát hiện" value={live.summary.ttd_median === null ? "–" : `${live.summary.ttd_median} phút`} hint="trung vị" />
+            <Stat label="Ngưỡng gom sự cố" value={live.grouping ? `${live.grouping.min_alerts}${live.grouping.min_alerts_new ? ` / ${live.grouping.min_alerts_new}` : ""}` : "–"}
+              hint={live.grouping ? `cảnh báo trong ${live.grouping.window} phút${live.grouping.min_alerts_new ? "; tầng 1 / tầng 2, 3" : ""}` : undefined} />
+          </section>
+        </Panel>)}
 
       <Panel title="Trên cùng một đợt tấn công" sub="Ba mô hình chấm chính các flow của kịch bản ở trang Diễn tập tấn công; flow chưa dùng khi huấn luyện">
         {cur ? <>
@@ -132,8 +143,14 @@ export default function CompareView({ ctx }: { ctx: Ctx }) {
           {cmp.indomain.wins?.map((w) => (
             <p key={w.vs + w.metric} className="fine">HC-CLOSR so với {w.vs} ({w.metric}): hơn ở {w.win} họ, kém ở {w.loss} họ, Wilcoxon p = {num(w.p)}.</p>))}
         </Panel>
+        {cmp.indomain_edge && (
+          <Panel title={cmp.indomain_edge.title} sub="Trung bình theo họ, ± là độ lệch chuẩn giữa các seed">
+            <Table rows={cmp.indomain_edge.rows} />
+            {cmp.indomain_edge.wins?.map((w) => (
+              <p key={w.vs + w.metric} className="fine">HC-CLOSR so với {w.vs} ({w.metric}): hơn ở {w.win} họ, kém ở {w.loss} họ, Wilcoxon p = {num(w.p)}.</p>))}
+          </Panel>)}
         {cmp.cross.map((c) => (
-          <Panel key={c.target} title={c.title} sub="Không hiệu chỉnh: dùng nguyên mô hình. Có hiệu chỉnh: thêm 10% phiên bình thường đầu tiên của mạng mới, không huấn luyện lại">
+          <Panel key={c.target} title={c.title} sub="Không hiệu chỉnh: dùng nguyên mô hình. Có hiệu chỉnh: dùng 10% phiên bình thường đầu tiên của mạng mới (thêm vào bộ nhớ KNN, hoặc tinh chỉnh encoder n bước), không dùng nhãn tấn công của mạng mới">
             <Table rows={c.zero} cal={c.cal} />
             {c.families && <>
               <h4>Tỉ lệ phát hiện theo họ ở mạng mới, có hiệu chỉnh</h4>

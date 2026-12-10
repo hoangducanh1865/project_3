@@ -1,7 +1,7 @@
 "use client";
 
 import { ArrowDown, ArrowUp, ArrowUpRight, Bot, CheckCircle2, Download, FileSearch, Hand, MessageSquare, Network, Search,
-  ShieldQuestion, XCircle } from "lucide-react";
+  Printer, ShieldQuestion, XCircle } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import type { Ctx } from "../ctx";
 import type { Incident, Level } from "../lib";
@@ -218,11 +218,12 @@ function Detail({ ctx, inc }: { ctx: Ctx; inc: Incident }) {
           {ctx.claims[inc.id]
             ? <button onClick={() => ctx.claim([inc.id], false)} title="Trả sự cố về hàng đợi">Trả lại</button>
             : <button className="primary" onClick={() => ctx.claim([inc.id], true)}><Hand size={14} aria-hidden="true" />Nhận xử lý</button>}
-          {inc.status === "open" && <button onClick={() => ctx.go("network")}><Network size={14} aria-hidden="true" /> Sơ đồ</button>}</div>
+          {inc.status === "open" && <button onClick={() => ctx.go("network")} title="Xem trên sơ đồ mạng"><Network size={14} aria-hidden="true" /></button>}
+          <button onClick={() => window.print()} title="In báo cáo sự cố"><Printer size={14} aria-hidden="true" /></button></div>
         {inc.sim && <p className="fine">Sự cố diễn tập: flow tấn công thật chưa dùng khi huấn luyện, điểm do HC-CLOSR chấm sẵn; bạn phát động từ trang Diễn tập tấn công.</p>}
         <KV rows={[
           ["Ưu tiên", pr ? <span key="p"><PrioBadge p={pr.p} /> {pr.why.join("; ")}. Xử lý trong {pr.sla} phút{ctx.stateOf(inc).pending ? `, ${left(pr.due, ctx.now)}` : ""}</span> : "–"],
-          ["Kết nối", <span key="k"><span className="mono">{inc.src}</span> {ctx.nameOf(inc.src)} → <span className="mono">{inc.dst}</span> {ctx.nameOf(inc.dst)}</span>],
+          ["Kết nối", <span key="k"><button className="link mono" onClick={() => ctx.setDevice(inc.src)}>{inc.src}</button> {ctx.nameOf(inc.src)} → <button className="link mono" onClick={() => ctx.setDevice(inc.dst)}>{inc.dst}</button> {ctx.nameOf(inc.dst)}</span>],
           ["Thời gian", `${hm(inc.opened)} đến ${hm(inc.last)}${inc.status === "closed" ? ", đã đóng" : ""}`],
           ["Cảnh báo", `${inc.alerts} trên ${inc.flows} flow`],
           ["ATT&CK", fam?.attack.length ? <span key="a">{fam.attack.map((t) => <Ext key={t.id} href={attackUrl(t.id)}>{t.id} {t.name}</Ext>)}</span> : "Không có kỹ thuật tương ứng"],

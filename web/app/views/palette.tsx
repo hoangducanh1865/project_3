@@ -33,7 +33,7 @@ export default function Palette({ ctx, pages, open, setOpen }: {
         sub: `${i.src} → ${i.dst} · ${ago(i.opened, ctx.now)}`, run: () => { ctx.goIncident(i.id); close(); } }));
     const dev = (ctx.sources?.devices ?? []).filter((d) => t && `${d.ip} ${d.device_name} ${d.role}`.toLowerCase().includes(t)).slice(0, 5)
       .map((d) => ({ key: `d${d.ip}`, group: "Thiết bị", label: `${d.device_name}`, sub: `${d.ip} · ${d.role}`,
-        run: () => { ctx.go("network"); close(); } }));
+        run: () => { ctx.setDevice(d.ip); close(); } }));
     const pg = pages.filter(([, l]) => !t || l.toLowerCase().includes(t))
       .map(([k, l]) => ({ key: `p${k}`, group: "Trang", label: l, run: () => { ctx.go(k); close(); } }));
     return [...inc, ...dev, ...pg];

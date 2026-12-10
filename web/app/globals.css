@@ -337,3 +337,13 @@ pre.code.block { margin: 10px 0 0; padding: 10px 12px; overflow: auto; white-spa
 .palette li button[aria-selected="true"] { background: var(--tint); }
 .palette li small { color: var(--muted); }
 .palette .grp { padding: 8px 10px 4px; font-size: 11px; font-weight: 600; color: var(--faint); text-transform: uppercase; letter-spacing: 0.04em; }
+
+/* in báo cáo sự cố: chỉ in ngăn kéo chi tiết */
+@media print {
+  body:has(.drawer) .app { display: none; }
+  .drawer-wrap { position: static; background: none; display: block; }
+  .drawer { width: auto; height: auto; box-shadow: none; border: 0; background: #fff; animation: none; }
+  .drawer-body { overflow: visible; padding: 0; }
+  .drawer-x, .drawer button, .note { display: none !important; }
+  .panel { break-inside: avoid; }
+}
