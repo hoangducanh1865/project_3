@@ -2,10 +2,10 @@
 
 import {
   BookOpen, ClipboardCheck, Crosshair, Database, Inbox, LayoutDashboard, LifeBuoy, LogOut, Network, Scale, ShieldAlert,
-  ShieldCheck, UserCog, WifiOff,
+  Search, ShieldCheck, UserCog, WifiOff,
 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
-import type { Ctx, Decision, Page } from "./ctx";
+import type { Claim, Ctx, Decision, Note, Page } from "./ctx";
 import type { Attacks, AttackScenario, Card, Compare, Incident, Labels, Live, Policy, Role, Runbook, Sources } from "./lib";
 import { hm, planFor, priorityOf, useLive, useStatic, useStored } from "./lib";
 import AttackConsole from "./views/attack";
@@ -16,6 +16,7 @@ import LabelsView from "./views/labels";
 import Model from "./views/model";
 import NetworkView from "./views/network";
 import Overview from "./views/overview";
+import Palette from "./views/palette";
 import PolicyView from "./views/policy";
 import RunbookView from "./views/runbook";
 
@@ -46,7 +47,10 @@ export default function App() {
   const runbook = useStatic<Runbook>("runbook").data;
   const [decisions, setDecisions] = useStored<Record<string, Decision>>("quyet-dinh", {});
   const [injected, setInjected] = useStored<Incident[]>("dien-tap", []);
+  const [claims, setClaims] = useStored<Record<string, Claim>>("nhan-xu-ly", {});
+  const [notes, setNotes] = useStored<Record<string, Note[]>>("ghi-chu", {});
   const [now, setNow] = useState(() => Date.now() / 1000);
+  const [palette, setPalette] = useState(false);
   const nav = role === "lead" ? NAV.lead : NAV.analyst;
   const home: Page = role === "lead" ? "l2" : "l1";
 
@@ -114,6 +118,15 @@ export default function App() {
         return { text: `AI đã ${pl.actionName.toLowerCase()} ${pl.ttl} phút, chờ L2 rà soát`, pending: false, by: "Trợ lý AI", owner: "l2" };
       return { text: `Chờ ${pl.approverRole === "lead" ? "L2" : "L1"} duyệt`, pending: true, owner: toLead ? "l2" : "l1" };
     },
+    claims, notes, grouping: live?.grouping ?? null,
+    claim: (ids, on) => {
+      const next = { ...claims };
+      for (const id of ids) { if (on) next[id] = { by: role, at: Date.now() / 1000 }; else delete next[id]; }
+      setClaims(next);
+    },
+    addNote: (id, text) => setNotes({ ...notes, [id]: [...(notes[id] ?? []), { by: role, at: Date.now() / 1000, text }] }),
+    // tầng 3 là hành vi mới: họ gần nhất (có khi là lớp bình thường) chỉ để tham khảo, không dùng làm tên sự cố
+    title: (i) => (i.tier === 3 || i.family === "benign" ? "Hành vi mới chưa rõ họ" : labels?.families[i.family]?.name ?? i.family),
     go: (p, inc) => { setPage(p); location.hash = p; if (inc) setSelected(inc); },
     goIncident: (id) => { setSelected(id); setPage(home); location.hash = home; },
   };
@@ -141,6 +154,7 @@ export default function App() {
             <span className={stale || error || offline ? "dot off" : "dot"} aria-hidden="true" />
             {offline ? "Mất kết nối máy chủ, đang xem bản lưu" : error ? error : live ? `Đang phát lại · cập nhật ${hm(live.updated)}` : "Đang tải..."}
           </div>
+          <button className="kbtn" onClick={() => setPalette(true)}><Search size={14} aria-hidden="true" />Tìm sự cố, IP, thiết bị<kbd>Ctrl K</kbd></button>
           <div className="role">
             <span className="who">{policy?.roles[role].name ?? role}</span>
             <button onClick={() => { setRole(null); location.hash = ""; }}><LogOut size={14} aria-hidden="true" /> Đổi ca</button>
@@ -167,6 +181,7 @@ export default function App() {
           {page === "model" && <Model card={card} />}
           {page === "runbook" && <RunbookView ctx={ctx} />}
         </main>
+        <Palette ctx={ctx} pages={nav.map(([k, l]) => [k, l])} open={palette} setOpen={setPalette} />
       </div>
     </div>
   );

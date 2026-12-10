@@ -12,6 +12,7 @@ from .response import respond
 WINDOW = 10         # phút (chọn lại tuần 10: scripts/eval_grouping.py)
 MIN_ALERTS = 10     # số cảnh báo tối thiểu trong cửa sổ
 MIN_RATE = 0.5      # tỉ lệ cảnh báo tối thiểu trên số flow của cặp
+MIN_ALERTS_NEW = None  # ngưỡng riêng khi phần lớn cảnh báo của cặp ở tầng 2, 3 (hành vi mới); None: dùng MIN_ALERTS
 CLOSE_AFTER = 10    # phút không còn cảnh báo thì đóng sự cố
 KEEP_INCIDENTS, KEEP_SERIES, KEEP_CAMPAIGNS = 300, 1440, 200
 NOTIFY_LEVELS = ("M3", "M4")    # chỉ báo ra ngoài web từ mức này
@@ -74,11 +75,21 @@ def assess(p, impact):
     return respond(tier, tactic, L, impact)
 
 
+def need(p):
+    """Số cảnh báo cần để mở sự cố cho một cặp. Gom theo tầng (tuần 11): tấn công đã biết (tầng 1) thường là ngập lụt sinh
+    rất nhiều flow nên dùng ngưỡng cao để bớt báo nhầm; hành vi mới (tầng 2, 3) thường ít lưu lượng (ví dụ giả mạo thiết
+    bị) nên dùng ngưỡng thấp để không bỏ sót."""
+    if MIN_ALERTS_NEW is None or not p["tier"]:
+        return MIN_ALERTS
+    new = sum(n for t, n in p["tier"].items() if t != "1")
+    return MIN_ALERTS_NEW if new * 2 > p["alerts"] else MIN_ALERTS
+
+
 def update_incidents(incidents, recent, tick_pairs, minute, impact):
     """Mở hoặc nâng mức sự cố, đóng sự cố đã im. Trả về danh sách sự cố mới mở."""
     opened = []
     for key, p in merge(recent).items():
-        if p["alerts"] < MIN_ALERTS or p["alerts"] / p["flows"] < MIN_RATE:
+        if p["alerts"] < need(p) or p["alerts"] / p["flows"] < MIN_RATE:
             continue
         view = assess(p, impact)
         tick = tick_pairs.get(key, empty_pair())

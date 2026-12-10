@@ -28,6 +28,8 @@ RULES = [
     "đã biết hoặc trùng IP đích: gán họ tấn công.",
     "Flow trong tệp tấn công không chạm máy tấn công: lưu lượng nền của thiết bị, gán bình thường.",
     "Flow chạm máy tấn công nhưng ngoài khung thời gian hoặc tới máy không phải mục tiêu: không rõ, bỏ.",
+    "Mirai: flow từ máy bị nhiễm (bot, ghi sau dấu -- trong tên tệp) tới cổng telnet 23, 2323 hoặc tới mục tiêu qua cổng "
+    "ngoài nhóm dịch vụ thường dùng là mirai (bổ sung tuần 11; trước đó các flow này mang nhãn bình thường).",
 ]
 
 

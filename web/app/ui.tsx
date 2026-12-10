@@ -1,7 +1,8 @@
 "use client";
 
+import { X } from "lucide-react";
 import type { ReactNode } from "react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { Device, Edge, Point } from "./lib";
 import { hm } from "./lib";
 
@@ -17,13 +18,27 @@ export function Chip({ children, tone }: { children: ReactNode; tone?: "strong" 
   return <span className={`chip ${tone ?? ""}`}>{children}</span>;
 }
 
-export function Stat({ label, value, hint }: { label: string; value?: ReactNode; hint?: string }) {
+export function Stat({ label, value, hint, onClick, tone }: {
+  label: string; value?: ReactNode; hint?: string; onClick?: () => void; tone?: "warn";
+}) {
+  const body = <>
+    <span>{label}</span>
+    {value === undefined ? <i className="skeleton" /> : <strong>{value}</strong>}
+    {hint && <small>{hint}</small>}
+  </>;
+  return onClick
+    ? <button className={`stat link-stat ${tone ?? ""}`} onClick={onClick}>{body}</button>
+    : <div className={`stat ${tone ?? ""}`}>{body}</div>;
+}
+
+/** Thanh ngang theo số lượng, dùng cho phân bố (chiến thuật, họ). */
+export function BarList({ items }: { items: { label: string; value: number }[] }) {
+  const top = Math.max(1, ...items.map((x) => x.value));
+  if (!items.length) return <p className="empty">Chưa có dữ liệu.</p>;
   return (
-    <div className="stat">
-      <span>{label}</span>
-      {value === undefined ? <i className="skeleton" /> : <strong>{value}</strong>}
-      {hint && <small>{hint}</small>}
-    </div>
+    <ul className="barlist">{items.map((x) => (
+      <li key={x.label}><span>{x.label}</span><i style={{ width: `${(100 * x.value) / top}%` }} /><b>{x.value}</b></li>))}
+    </ul>
   );
 }
 
@@ -40,6 +55,25 @@ export function Panel({ title, sub, actions, children, flush, id }: {
       )}
       <div className="panel-body">{children}</div>
     </section>
+  );
+}
+
+/** Ngăn kéo bên phải (chi tiết sự cố, thiết bị); Esc hoặc bấm nền để đóng. */
+export function Drawer({ open, onClose, label, children }: { open: boolean; onClose: () => void; label: string; children: ReactNode }) {
+  useEffect(() => {
+    if (!open) return;
+    const k = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
+    window.addEventListener("keydown", k);
+    return () => window.removeEventListener("keydown", k);
+  }, [open, onClose]);
+  if (!open) return null;
+  return (
+    <div className="drawer-wrap" onClick={onClose}>
+      <aside className="drawer" role="dialog" aria-modal="true" aria-label={label} onClick={(e) => e.stopPropagation()}>
+        <button className="drawer-x" onClick={onClose} aria-label="Đóng"><X size={16} aria-hidden="true" /></button>
+        <div className="drawer-body">{children}</div>
+      </aside>
+    </div>
   );
 }
 

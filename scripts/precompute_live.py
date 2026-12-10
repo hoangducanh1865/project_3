@@ -15,10 +15,14 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 from src.hc_detector import HCDetector  # noqa: E402
 from src.policy import plan  # noqa: E402
 from src.simulator import Simulator  # noqa: E402
+import src.stream as S  # noqa: E402
 from src.stream import step  # noqa: E402
 
 
 def main(a):
+    if a.grouping:     # bộ ngưỡng gom đã chọn bằng scripts/eval_grouping.py (khoá pick)
+        g = json.load(open(a.grouping))["pick"]
+        S.WINDOW, S.MIN_ALERTS, S.MIN_RATE, S.MIN_ALERTS_NEW = g["WINDOW"], g["MIN_ALERTS"], g["MIN_RATE"], g.get("MIN_ALERTS_NEW")
     det = HCDetector.from_state(torch.load(f"{a.art}/hc_closr/model.pt", map_location="cpu", weights_only=False))
     pool = np.load(f"{a.art}/stream/pool.npz", allow_pickle=False)
     sim_engine = Simulator(pool, json.load(open(f"{a.art}/stream/scenarios.json")))
@@ -47,7 +51,8 @@ def main(a):
     for inc in every.values():     # ai thực hiện, ai duyệt, AI được làm đến đâu (conf/policy.yaml)
         inc["policy"] = plan(inc["level"], role.get(inc["dst"]))
     out = {"minutes": a.minutes, "series": state["series"], "incidents": list(every.values()),
-           "campaigns": state["campaigns"]}
+           "campaigns": state["campaigns"],
+           "grouping": {"window": S.WINDOW, "min_alerts": S.MIN_ALERTS, "min_rate": S.MIN_RATE, "min_alerts_new": S.MIN_ALERTS_NEW}}
     json.dump(out, open(f"{a.out}/timeline.json", "w"), ensure_ascii=False, default=float)
     json.dump(card, open(f"{a.out}/card.json", "w"), ensure_ascii=False)
     # danh mục nhãn (ATT&CK, D3FEND) kèm nhận định AI có dẫn nguồn, cho trang Nhãn và chi tiết sự cố
@@ -69,4 +74,5 @@ if __name__ == "__main__":
     ap.add_argument("--art", required=True)
     ap.add_argument("--out", required=True)
     ap.add_argument("--minutes", type=int, default=1440)
+    ap.add_argument("--grouping", help="tệp json của scripts/eval_grouping.py; mặc định dùng hằng số trong src/stream.py")
     main(ap.parse_args())

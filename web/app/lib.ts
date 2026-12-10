@@ -27,7 +27,8 @@ export type Summary = {
   flows_60m: number; alerts_60m: number; open: number; incidents_24h: number; false_24h: number;
   campaigns_done: number; campaigns_found: number; ttd_median: number | null;
 };
-export type Live = { updated: number; summary: Summary; series: Point[]; incidents: Incident[] };
+export type Grouping = { window: number; min_alerts: number; min_rate: number; min_alerts_new?: number | null };
+export type Live = { updated: number; summary: Summary; series: Point[]; incidents: Incident[]; grouping?: Grouping };
 export type Device = { ip: string; mac?: string; device_name: string; role: string; type: string };
 export type SourceFile = {
   file: string; category: string; attack: string; family: string | null; targets: string[]; start: number; end: number;
@@ -199,6 +200,10 @@ export const pct = (x: number | null | undefined) => (x === null || x === undefi
 export const hm = (t: number) => new Date(t * 1000).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" });
 export const utc = (ms: number) => new Date(ms).toISOString().replace("T", " ").slice(0, 19);
 export const big = (x: number) => (Math.abs(x) >= 1000 ? Math.round(x).toLocaleString("vi-VN") : num(x, Number.isInteger(x) ? 0 : 2));
+export const ago = (t: number, now: number) => {
+  const m = Math.max(0, Math.round((now - t) / 60));
+  return m < 1 ? "vừa xong" : m < 60 ? `${m} phút trước` : m < 1440 ? `${Math.floor(m / 60)} giờ trước` : `${Math.floor(m / 1440)} ngày trước`;
+};
 export const PROTO: Record<number, string> = { 1: "ICMP", 6: "TCP", 17: "UDP" };
 export const TACTIC: Record<string, string> = {
   impact: "Impact", credential_access: "Credential Access", initial_access: "Initial Access", discovery: "Discovery",

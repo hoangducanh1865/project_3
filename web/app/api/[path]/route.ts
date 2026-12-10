@@ -6,7 +6,8 @@ import { NextRequest, NextResponse } from "next/server";
 
 type Inc = { id: string; opened: number; last: number; status: string; truth?: Record<string, number> };
 type Point = { t: number; flows: number; alerts: number };
-type Timeline = { minutes: number; series: Point[]; incidents: Inc[]; campaigns: { start: number; end?: number; detected?: number }[] };
+type Timeline = { minutes: number; series: Point[]; incidents: Inc[]; campaigns: { start: number; end?: number; detected?: number }[];
+  grouping?: { window: number; min_alerts: number; min_rate: number; min_alerts_new: number | null } };
 
 let cache: { tl: Timeline; card: unknown } | null = null;
 async function load() {
@@ -40,7 +41,7 @@ function view(tl: Timeline) {
     false_24h: day.filter((i) => !i.truth || Object.keys(i.truth).length === 0).length,
     campaigns_done: camps.length, campaigns_found: found.length, ttd_median: ttd.length ? ttd[Math.floor(ttd.length / 2)] : null,
   };
-  return { updated: (nowMin) * 60, summary, series, incidents };
+  return { updated: (nowMin) * 60, summary, series, incidents, grouping: tl.grouping ?? null };
 }
 
 type Ctx = { params: Promise<{ path: string }> };

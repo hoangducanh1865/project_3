@@ -22,7 +22,8 @@ import src.stream as S  # noqa: E402
 from src.hc_detector import HCDetector  # noqa: E402
 from src.simulator import Simulator  # noqa: E402
 
-GRID = {"WINDOW": [3, 5, 10], "MIN_ALERTS": [5, 10, 20, 30, 50, 100], "MIN_RATE": [0.1, 0.3, 0.5]}
+GRID = {"WINDOW": [3, 5, 10], "MIN_ALERTS": [5, 10, 20, 30, 50, 100], "MIN_RATE": [0.3, 0.5],
+        "MIN_ALERTS_NEW": [None, 3, 5, 10]}     # None: một ngưỡng cho mọi tầng; số: ngưỡng riêng cho tầng 2, 3 (tuần 11)
 KEYS = ("status", "L", "tier", "tactic", "family")
 
 
@@ -46,8 +47,8 @@ def score_day(det, sim_engine, minutes, offset):
     return out
 
 
-def replay(day, impact, window, min_alerts, min_rate):
-    S.WINDOW, S.MIN_ALERTS, S.MIN_RATE = window, min_alerts, min_rate
+def replay(day, impact, window, min_alerts, min_rate, min_new=None):
+    S.WINDOW, S.MIN_ALERTS, S.MIN_RATE, S.MIN_ALERTS_NEW = window, min_alerts, min_rate, min_new
     state = {"series": [], "incidents": [], "recent": [], "campaigns": []}
     every = {}
     for minute, (flows, res, started, ended) in enumerate(day):
@@ -79,20 +80,27 @@ def main(a):
     impact = det.info["impact"]
     days = {"A": score_day(det, eng, a.minutes, 0), "B": score_day(det, eng, a.minutes, 1_000_000)}
     rows = []
-    for w, n, r in itertools.product(*GRID.values()):
-        row = {"WINDOW": w, "MIN_ALERTS": n, "MIN_RATE": r}
+    for w, n, r, nn in itertools.product(*GRID.values()):
+        if nn is not None and nn >= n:      # ngưỡng tầng mới phải thấp hơn ngưỡng chung
+            continue
+        row = {"WINDOW": w, "MIN_ALERTS": n, "MIN_RATE": r, "MIN_ALERTS_NEW": nn}
         for d, day in days.items():
-            row[d] = replay(day, impact, w, n, r)
+            row[d] = replay(day, impact, w, n, r, nn)
         rows.append(row)
-        print(w, n, r, {d: (row[d]["found"], row[d]["campaigns"], row[d]["families_found"], row[d]["families"], row[d]["false"]) for d in days}, flush=True)
+        print(w, n, r, nn, {d: (row[d]["found"], row[d]["campaigns"], row[d]["families_found"], row[d]["families"], row[d]["false"]) for d in days}, flush=True)
     # phải giữ được số chiến dịch và số họ tấn công phát hiện được như mức cao nhất của ngày A, rồi mới ít báo nhầm nhất
     best = max((x["A"]["found"], x["A"]["families_found"]) for x in rows)
     pick = min((x for x in rows if (x["A"]["found"], x["A"]["families_found"]) == best),
                key=lambda x: (x["A"]["false"], x["A"]["ttd_median"] or 0))
-    current = next(x for x in rows if (x["WINDOW"], x["MIN_ALERTS"], x["MIN_RATE"]) == (5, 5, 0.3))
-    json.dump({"grid": rows, "pick": pick, "current": current, "minutes": a.minutes}, open(a.out, "w"),
+    flat = [x for x in rows if x["MIN_ALERTS_NEW"] is None]
+    best_flat = max((x["A"]["found"], x["A"]["families_found"]) for x in flat)
+    pick_flat = min((x for x in flat if (x["A"]["found"], x["A"]["families_found"]) == best_flat),
+                    key=lambda x: (x["A"]["false"], x["A"]["ttd_median"] or 0))
+    current = next(x for x in rows if (x["WINDOW"], x["MIN_ALERTS"], x["MIN_RATE"], x["MIN_ALERTS_NEW"]) == (5, 5, 0.3, None))
+    json.dump({"grid": rows, "pick": pick, "pick_flat": pick_flat, "current": current, "minutes": a.minutes}, open(a.out, "w"),
               ensure_ascii=False, indent=1, default=float)
-    print("chọn", pick["WINDOW"], pick["MIN_ALERTS"], pick["MIN_RATE"], "ngày B", pick["B"], "| hiện tại ngày B", current["B"])
+    for name, x in (("chọn", pick), ("một ngưỡng", pick_flat), ("tuần 5", current)):
+        print(name, x["WINDOW"], x["MIN_ALERTS"], x["MIN_RATE"], x["MIN_ALERTS_NEW"], "ngày B", {k: x["B"][k] for k in ("found", "families_found", "false")})
 
 
 if __name__ == "__main__":
