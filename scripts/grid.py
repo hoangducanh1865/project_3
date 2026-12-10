@@ -4,6 +4,7 @@ Dùng: python scripts/grid.py [model ...] > runs.txt && python scripts/run_queue
 DataSense: GRID=datasense SEEDS=0,1 python scripts/grid.py > runs.txt
 Tuần 9: GRID=w9 PART=ds|cross|edge python scripts/grid.py > runs.txt
 Tuần 10: GRID=w10 PART=ft python scripts/grid.py > runs.txt
+Tuần 11: GRID=w11 PART=ds|cross|abl|edge python scripts/grid.py > runs.txt (DATASENSE_PARQUET là bản đã sửa nhãn)
 """
 import os
 import sys
@@ -67,7 +68,42 @@ def w10(part, seeds=(0, 1, 2)):
                            f"'protocol.calib_ft=[50,200,500]' model={m} seed={s}")
 
 
+def w11(part, seeds=(0, 1, 2)):
+    """Tuần 11: chạy lại mọi thứ trên DataSense đã sửa nhãn Mirai (DATASENSE_PARQUET trỏ tới bản v2) với hàm mất mát
+    tính gọn. ds: giấu từng họ; cross: chéo mạng kèm tinh chỉnh encoder; abl: ablation của bước thích nghi; edge: Edge-IIoTset
+    giấu từng họ."""
+    ft = "'protocol.calib_ft=[50,200,500]'"
+    fams = os.environ.get("FAMS")
+    for s in seeds:
+        if part == "ds":
+            for m in W9_MODELS:
+                for f in (fams.split(",") if fams else DATASENSE):
+                    yield f"dataset=datasense protocol.heldout={f} model={m} seed={s}"
+        if part == "cross":
+            for src, tgt in PAIRS:
+                base = f"dataset={src} protocol=cross protocol.target={tgt} protocol.calib=0.1"
+                for m in W9_MODELS:
+                    yield f"{base} model={m} seed={s}" + (f" {ft}" if m in ("hc_closr", "closr_knn") else "")
+                for m in ("xgboost", "hc_closr"):
+                    yield f"{base} protocol.calib_train=true model={m} seed={s}"
+        if part == "abl":     # thích nghi: không phát lại dữ liệu nguồn (ft_share=1); ít dữ liệu khởi động (1%, 5%)
+            for src, tgt in PAIRS:
+                base = f"dataset={src} protocol=cross protocol.target={tgt} model=hc_closr seed={s} 'protocol.calib_ft=[50,200]'"
+                yield f"{base} protocol.calib=0.1 model.ft_share=1.0"
+                for c in (0.01, 0.05):
+                    yield f"{base} protocol.calib={c}"
+        if part == "edge":
+            for m in W9_MODELS:
+                for f in (fams.split(",") if fams else EDGE):
+                    if f in ("mitm", "udp_flood"):     # không còn flow sau khi gán nhãn lại (tuần 9)
+                        continue
+                    yield f"dataset=edge protocol.heldout={f} model={m} seed={s}"
+
+
 def lines(models):
+    if os.environ.get("GRID") == "w11":
+        yield from w11(os.environ.get("PART", "ds"))
+        return
     if os.environ.get("GRID") == "w10":
         yield from w10(os.environ.get("PART", "ft"))
         return

@@ -8,6 +8,7 @@ import os
 import subprocess
 import time
 
+GRID = "w9"
 PART = "ds"
 COMMIT = "exp/hard-benchmarks"
 HOURS = 11.0          # sau mốc này không mở lần chạy mới, để kernel kết thúc trước giới hạn 12 giờ
@@ -34,7 +35,7 @@ os.chdir(f"{W}/project_3")
 sh("pip install -q hydra-core")
 sh("git clone -q https://github.com/jackwilkie/CLOSR third_party/CLOSR")
 env = dict(os.environ, CACHE_DIR=f"{W}/cache", OUT_ROOT=f"{W}/out", CLOSR_DIR=f"{W}/project_3/third_party/CLOSR",
-           GRID="w9", PART=PART, NGPU=str(max(1, int(os.environ.get("NGPU_OVERRIDE", "0")) or
+           GRID=GRID, PART=PART, NGPU=str(max(1, int(os.environ.get("NGPU_OVERRIDE", "0")) or
                                              len(subprocess.run("nvidia-smi -L", shell=True, capture_output=True,
                                                                 text=True).stdout.strip().splitlines()))),
            DEADLINE=str(T0 + HOURS * 3600))
